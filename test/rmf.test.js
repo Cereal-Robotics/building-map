@@ -83,9 +83,65 @@ test('a lift door the lift does not declare is refused, not counted', () => {
 });
 
 test('levels offset by fiducials are refused, aligned ones convert', () => {
-  assert.throws(() => fromRmf(TWO('[[510, 510, F1]]', '')), /levels "b" and "a" are not in one frame \(fiducial "F1" is 707\.11 m apart\)/);
+  assert.throws(() => fromRmf(TWO('[[510, 510, F1]]', '')), /levels "a" and "b" are not in one frame \(fiducial "F1" is 707\.11 m apart\)/);
   assert.ok(!fromRmf(TWO('[[10.1, 10, F1], [20, 10, F2]]', '')).warnings.some((w) => /fiducial/.test(w)));
-  assert.match(fromRmf(TWO('[[0, 0, F9]]', '')).warnings[0], /level "b" has fiducials but none match level "a"/);
+  assert.match(fromRmf(TWO('[[0, 0, F9]]', '')).warnings[0], /level "b" has fiducials but none link it to reference level "a"/);
+});
+
+const THREE = (a, b, c) => `
+coordinate_system: cartesian_meters
+levels:
+  a: {elevation: 0, fiducials: ${a}}
+  b: {elevation: 4, fiducials: ${b}}
+  c: {elevation: 8, fiducials: ${c}}
+`;
+
+test('every observation of a fiducial is checked, on every level, before rounding', () => {
+  // b and c disagree on F2, which a lacks, while both agree with a on F1.
+  assert.throws(() => fromRmf(THREE('[[0, 0, F1]]', '[[0, 0, F1], [5, 5, F2]]', '[[0, 0, F1], [9, 9, F2]]')), /levels "b" and "c" are not in one frame \(fiducial "F2" is 5\.66 m apart\)/);
+  // A repeated fiducial is not overwritten by its last observation.
+  assert.throws(() => fromRmf(THREE('[[0, 0, F1]]', '[[3, 0, F1], [0, 0, F1]]', '[]')), /levels "a" and "b" are not in one frame \(fiducial "F1" is 3\.00 m apart\)/);
+  assert.throws(() => fromRmf(THREE('[[0, 0, F1], [1, 0, F1]]', '[]', '[]')), /level "a" has fiducial "F1" twice, 1\.00 m apart/);
+  // 0.2504 m apart rounds to 0.25 in the output but is over the limit.
+  assert.throws(() => fromRmf(THREE('[[0, 0, F1]]', '[[0.2504, 0, F1]]', '[]')), /fiducial "F1" is 0\.25 m apart/);
+  assert.deepEqual(fromRmf(THREE('[[0, 0, F1]]', '[[0.25, 0, F1]]', '[]')).warnings, []);
+  // c links to a through b, so it is checked and not warned about.
+  assert.deepEqual(fromRmf(THREE('[[0, 0, F1]]', '[[0, 0, F1], [5, 5, F2]]', '[[5.1, 5, F2]]')).warnings, []);
+  assert.deepEqual(fromRmf(THREE('[[0, 0, F1]]', '[]', '[[5, 5, F2]]')).warnings, ['level "c" has fiducials but none link it to reference level "a"; check it lines up']);
+});
+
+// Two levels drawn at different scales: top at 0.10 m/pixel, low at 0.05.
+const SCALES = (head, lift) => `
+coordinate_system: reference_image
+${head}
+levels:
+  top:
+    elevation: 4
+    measurements: [[0, 1, {distance: [3, 10]}]]
+    vertices: [[0, 0, 0, ""], [100, 0, 0, ""]]
+  low:
+    elevation: 0
+    measurements: [[0, 1, {distance: [3, 5]}]]
+    vertices: [[0, 0, 0, ""], [100, 0, 0, ""]]
+lifts:
+  L:
+    x: 100
+    y: 0
+    doors: {d: {width: 1}}
+    level_doors: {top: [d], low: [d]}
+${lift}
+`;
+
+test('a lift position is read on the building reference level unless the lift names its own', () => {
+  const at = (head, lift) => fromRmf(SCALES(head, lift)).doc.portals[0].point;
+  // No reference named: the first declared level, not the lowest one.
+  assert.deepEqual(at('', ''), [10, 0]);
+  assert.deepEqual(at('reference_level_name: top', ''), [10, 0]);
+  assert.deepEqual(at('reference_level_name: low', ''), [5, 0]);
+  assert.deepEqual(at('reference_level_name: top', '    reference_floor_name: low'), [5, 0]);
+  assert.deepEqual(at('reference_level_name: low', '    reference_floor_name: top'), [10, 0]);
+  assert.throws(() => fromRmf(SCALES('reference_level_name: roof', '')), /reference_level_name "roof" is not a level in the file/);
+  assert.throws(() => fromRmf(SCALES('', '    reference_floor_name: roof')), /lift "L": reference_floor_name "roof" is not a level in the file/);
 });
 
 test('yaml reader: the subset traffic editor writes', () => {

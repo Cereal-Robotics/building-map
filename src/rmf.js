@@ -30,20 +30,24 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
   };
 
   const coords = src.coordinate_system ?? 'reference_image';
-  const levels = Object.entries(src.levels)
-    .map(([levelName, level], order) => ({ levelName, level: level ?? {}, order }))
-    .sort((a, b) => (num(a.level.elevation) - num(b.level.elevation)) || a.order - b.order);
+  const declared = Object.entries(src.levels).map(([levelName, level], order) => ({ levelName, level: level ?? {}, order }));
+  if (declared.length === 0) throw new Error('the file has no levels');
+  // Open-RMF's reference level: the one named, else the first declared, before
+  // any sorting. Lift positions without their own reference are on it.
+  const refName = src.reference_level_name == null ? declared[0].levelName : String(src.reference_level_name);
+  if (!declared.some((l) => l.levelName === refName)) throw new Error(`reference_level_name "${refName}" is not a level in the file`);
+  const levels = [...declared].sort((a, b) => (num(a.level.elevation) - num(b.level.elevation)) || a.order - b.order);
 
   const floorOf = new Map();
   for (const { levelName, level } of levels) {
     const id = uniq(levelName, 'floor');
-    const toMeters = levelTransform(levelName, level, coords);
-    floorOf.set(levelName, { id, toMeters });
+    const exact = levelTransform(levelName, level, coords);
+    floorOf.set(levelName, { id, exact, toMeters: (p) => exact(p).map(round) });
     const floor = { id, name: levelName };
     if (typeof level.elevation === 'number') floor.elevation_m = level.elevation;
     doc.floors.push(floor);
   }
-  checkOneFrame(levels, floorOf, src.reference_level_name, warnings);
+  checkOneFrame(declared, floorOf, refName, warnings);
 
   for (const { levelName, level } of levels) {
     const { id: floor, toMeters } = floorOf.get(levelName);
@@ -85,13 +89,15 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
   for (const [liftName, liftOrNull] of Object.entries(src.lifts ?? {})) {
     const lift = liftOrNull ?? {};
     const served = servedLevels(liftName, lift, floorOf);
+    const liftRef = lift.reference_floor_name == null ? refName : String(lift.reference_floor_name);
+    if (!floorOf.has(liftRef)) throw new Error(`lift "${liftName}": reference_floor_name "${liftRef}" is not a level in the file`);
     // Open-RMF lifts stop only where they have doors listed in level_doors.
     const floors = levels.filter((l) => served.has(l.levelName));
     if (floors.length < 2) {
       warnings.push(`lift "${liftName}" has doors on fewer than 2 levels; skipped`);
       continue;
     }
-    const ref = floorOf.get(lift.reference_floor_name) ?? floorOf.get(floors[0].levelName);
+    const ref = floorOf.get(liftRef);
     const portal = {
       id: uniq(liftName, 'lift'),
       kind: 'elevator',
@@ -152,41 +158,56 @@ function readVertex(v) {
 
 // building-map 0.1 has one frame for every floor. Open-RMF can instead line
 // levels up with fiducials; refuse files whose levels are offset that way
-// rather than put places in the wrong spot.
+// rather than put places in the wrong spot. Every observation of a fiducial,
+// on any level and before rounding, must be within 0.25 m of every other.
 function checkOneFrame(levels, floorOf, refName, warnings) {
-  const fiducials = ({ levelName, level }) =>
-    new Map(
-      (level.fiducials ?? [])
-        .filter((f) => Array.isArray(f) && typeof f[0] === 'number' && typeof f[1] === 'number' && f[2])
-        .map((f) => [String(f[2]), floorOf.get(levelName).toMeters([f[0], f[1]])]),
-    );
-  const ref = levels.find((l) => l.levelName === refName) ?? levels[0];
-  const refFiducials = fiducials(ref);
-  for (const l of levels) {
-    if (l === ref) continue;
-    const own = fiducials(l);
-    let shared = 0;
-    for (const [name, [x, y]] of own) {
-      const q = refFiducials.get(name);
-      if (!q) continue;
-      shared++;
-      const d = Math.hypot(x - q[0], y - q[1]);
-      if (d > 0.25) {
+  const seen = new Map();
+  const namesOn = new Map();
+  for (const { levelName, level } of levels) {
+    const own = new Set();
+    for (const f of level.fiducials ?? []) {
+      if (!Array.isArray(f) || typeof f[0] !== 'number' || typeof f[1] !== 'number' || !f[2]) continue;
+      const name = String(f[2]);
+      const [x, y] = floorOf.get(levelName).exact([f[0], f[1]]);
+      const before = seen.get(name) ?? [];
+      for (const o of before) {
+        const d = Math.hypot(x - o.x, y - o.y);
+        if (d <= 0.25) continue;
         throw new Error(
-          `levels "${l.levelName}" and "${ref.levelName}" are not in one frame (fiducial "${name}" is ${d.toFixed(2)} m apart); align them first`,
+          o.levelName === levelName
+            ? `level "${levelName}" has fiducial "${name}" twice, ${d.toFixed(2)} m apart; keep one`
+            : `levels "${o.levelName}" and "${levelName}" are not in one frame (fiducial "${name}" is ${d.toFixed(2)} m apart); align them first`,
         );
       }
+      seen.set(name, [...before, { levelName, x, y }]);
+      own.add(name);
     }
-    if (own.size > 0 && shared === 0) {
-      warnings.push(`level "${l.levelName}" has fiducials but none match level "${ref.levelName}"; check it lines up`);
+    namesOn.set(levelName, own);
+  }
+  // Levels linked to the reference level through shared fiducials, directly or
+  // through other levels, are checked against it; warn about the rest.
+  const linked = new Set([refName]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [levelName, own] of namesOn) {
+      if (linked.has(levelName)) continue;
+      if ([...own].some((name) => seen.get(name).some((o) => linked.has(o.levelName)))) {
+        linked.add(levelName);
+        grew = true;
+      }
+    }
+  }
+  for (const [levelName, own] of namesOn) {
+    if (own.size > 0 && !linked.has(levelName)) {
+      warnings.push(`level "${levelName}" has fiducials but none link it to reference level "${refName}"; check it lines up`);
     }
   }
 }
 
 // cartesian_meters: already meters, y up. reference_image: pixels with y down,
-// scaled by the level's measurements (meters per pixel).
+// scaled by the level's measurements (meters per pixel). Not rounded.
 function levelTransform(levelName, level, coords) {
-  if (coords === 'cartesian_meters') return ([x, y]) => [round(x), round(y)];
+  if (coords === 'cartesian_meters') return ([x, y]) => [x, y];
   if (coords !== 'reference_image') throw new Error(`coordinate_system "${coords}" is not supported`);
   const vertices = (level.vertices ?? []).map(readVertex);
   const ratios = (level.measurements ?? [])
@@ -199,7 +220,7 @@ function levelTransform(levelName, level, coords) {
     .filter((r) => r !== null);
   if (ratios.length === 0) throw new Error(`level "${levelName}" has no measurements, so its scale is unknown`);
   const scale = ratios.reduce((s, r) => s + r, 0) / ratios.length;
-  return ([x, y]) => [round(x * scale), round(-y * scale)];
+  return ([x, y]) => [x * scale, -y * scale];
 }
 
 function slug(text) {
