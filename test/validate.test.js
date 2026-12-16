@@ -64,6 +64,14 @@ const FAILS = [
     [`${kind} room whose corner touches another edge`, (d) => { place(d, id).polygon = [[20, 10], [25, 10], [25, 15], [22, 10], [20, 15]]; }, `/places/${i}/polygon`, 'polygon outline crosses or touches itself'],
     [`${kind} room with a sliver of no area`, (d) => { place(d, id).polygon = [[20, 10], [25, 10], [20, 10.0000001]]; }, `/places/${i}/polygon`, 'polygon has no area'],
   ]),
+  ['blank place name', (d) => { place(d, 'f2-lobby').name = ' \t '; }, '/places/3/name', 'must not be blank'],
+  ['blank alias', (d) => { place(d, 'f2-lobby').aliases = ['\u00a0']; }, '/places/3/aliases/0', 'must not be blank'],
+  ['blank floor name', (d) => { d.floors[0].name = '  '; }, '/floors/0/name', 'must not be blank'],
+  ['blank portal name', (d) => { portal(d, 'lift-a').name = ' '; }, '/portals/2/name', 'must not be blank'],
+  ['blank building name', (d) => { d.building.name = '\n'; }, '/building/name', 'must not be blank'],
+  ['place names that differ only in Unicode spelling', (d) => { place(d, 'f2-lobby').name = 'Caf\u00e9'; place(d, 'f2-kitchen').name = 'Cafe\u0301'; }, '/places/7/name', 'name "Cafe\u0301" is already used by place "f2-lobby"'],
+  ['floor alias equal to another floor name in another Unicode spelling', (d) => { d.floors[0].name = 'Rez-de-chauss\u00e9e'; d.floors[1].aliases = ['rez-de-chausse\u0301e']; }, '/floors/1/aliases/0', 'name "rez-de-chausse\u0301e" is already used by floor "f1"'],
+  ['portal names that differ only in Unicode spelling', (d) => { portal(d, 'lift-a').name = '\u00c5 lift'; portal(d, 'stairs-east').name = 'A\u030a lift'; }, '/portals/3/name', 'name "A\u030a lift" is already used by portal "lift-a"'],
   ['zero scale', (d) => { d.alignments[0].transform.scale = 0; }, '/alignments/0/transform/scale', 'must be > 0'],
 ];
 

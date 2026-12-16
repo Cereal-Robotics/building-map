@@ -78,6 +78,7 @@ test('names that would share an id, or give none, are refused in any order', () 
   assert.throws(() => fromRmf(liftNamedLikeALevel), /lift "A" and level "a" would both get id "a"/);
   assert.throws(() => fromRmf('coordinate_system: cartesian_meters\nlevels:\n  "***": {}\n'), /level "\*\*\*" has no letters or digits to make an id from; rename it/);
   assert.throws(() => fromRmf(ONE('[[0, 0, 0, Desk], [1, 0, 0, desk]]')), /level "ground" has two places named "desk"; rename one/);
+  assert.throws(() => fromRmf(ONE('[[0, 0, 0, "Caf\\xE9"], [1, 0, 0, "Cafe\\u0301"]]')), /level "ground" has two places named "Cafe\u0301"; rename one/);
   assert.throws(() => fromRmf(ONE('[[0, 0, 0, a], [1, 0, 0, b]]', '[[0, 1, {name: [1, ""]}]]')), /level "ground" door 1 has no name; name it in the traffic editor/);
 });
 

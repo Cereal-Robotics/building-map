@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
+import { nameKey } from './names.js';
 
 export const schema = JSON.parse(
   readFileSync(new URL('../schema/building-map-0.1.schema.json', import.meta.url), 'utf8'),
@@ -32,6 +33,7 @@ function schemaMessage(e) {
   if (e.keyword === 'required') return `missing field "${e.params.missingProperty}"`;
   if (e.keyword === 'false schema') return 'only closed rules may have hours';
   if (e.keyword === 'oneOf') return 'give either point or polygon, not both';
+  if (e.keyword === 'pattern' && e.params.pattern === '\\S') return 'must not be blank';
   if (e.keyword === 'enum') return `${e.message}: ${e.params.allowedValues.join(', ')}`;
   return e.message;
 }
@@ -74,7 +76,7 @@ function crossCheck(doc) {
   const names = new Map();
   const claimNames = (scope, item, path, what) => {
     [item.name, ...(item.aliases ?? [])].forEach((text, k) => {
-      const key = `${scope}\n${text.trim().toLowerCase().replace(/\s+/g, ' ')}`;
+      const key = `${scope}\n${nameKey(text)}`;
       const at = k === 0 ? `${path}/name` : `${path}/aliases/${k - 1}`;
       if (names.has(key)) err(at, `name "${text}" is already used by ${names.get(key)}`);
       else names.set(key, what);

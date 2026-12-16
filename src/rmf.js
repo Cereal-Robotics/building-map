@@ -4,6 +4,7 @@
 // settings stay in the Open-RMF file; they belong to navigation, not here.
 
 import { parseYaml } from './yaml.js';
+import { nameKey } from './names.js';
 
 export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
   const src = parseYaml(yamlText);
@@ -59,7 +60,7 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
     const names = new Set();
     for (const v of vertices) {
       if (!v.name) continue;
-      const key = v.name.toLowerCase().replace(/\s+/g, ' ');
+      const key = nameKey(v.name);
       // Keeping either one would depend on the order of the vertices.
       if (names.has(key)) throw new Error(`level "${levelName}" has two places named "${v.name}"; rename one`);
       names.add(key);
