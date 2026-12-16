@@ -73,7 +73,7 @@ building-map builds on existing work and does not replace it:
 - **IndoorGML**, an OGC standard, models indoor spaces and how they connect, for indoor navigation.
 - **Open-RMF's building map**, the `.building.yaml` file from its traffic editor, holds levels, walls, doors, lanes and lifts, and is used to build navigation graphs and simulations for robot fleets.
 
-building-map adds only what robots from different makers need from the building: place names, portals, rules and per-robot alignments. Where one of those formats already covers a part, extend theirs: keep walls, lanes and floor plans in Open-RMF or IMDF, and use building-map for the shared names, rules and alignments on top. The converter below reads Open-RMF files so a site does not draw its map twice.
+building-map adds only what robots from different makers need from the building: place names, portals, rules and per-robot alignments. Where one of those formats already covers a part, extend theirs: keep walls, lanes and floor plans in Open-RMF or IMDF, and use building-map for the shared names, rules and alignments on top.
 
 ## Validate a file
 
@@ -94,16 +94,6 @@ import { validate } from 'building-map';
 const { valid, errors, warnings } = validate(JSON.parse(text));
 ```
 
-## Convert from Open-RMF
-
-```sh
-npx building-map from-rmf file.building.yaml > out.json
-```
-
-It maps levels to floors, named vertices to places (as points; vertices marked `is_charger` become chargers), doors to door portals and lifts to elevator portals. Both `cartesian_meters` files and legacy `reference_image` files are read; for the latter, each level's scale comes from its measurements and y is flipped to point up. Open-RMF does not say which robots may use a door or lift, so converted portals start with `"robots": []` (none) and the converter says so; list the robots that may use each one, then add rules and alignments by hand. A lift becomes a portal only on the levels where `level_doors` lists at least one of its doors, and only if that is two levels or more; a door name the lift does not declare is refused. Ids are made from names only (a place's id is its floor id and its name), never from where something sits in the file, so editing the file does not move an id to another place. Two vertices on one level with one name, two names that would give one id, a name with no Latin letters or digits (ids are lowercase Latin letters and digits, so a name only in another script needs a Latin spelling), and a door with no name are refused; rename them in the traffic editor. The result is validated before it is printed.
-
-Limits in v0.1: levels must already share one frame. Fiducial alignment is not applied, and a file where any two observations of one fiducial, on any levels, are more than 0.25 m apart is refused rather than converted wrong; lift positions are read on the lift's `reference_floor_name`, else on the file's `reference_level_name`, else on the first level in the file, and a reference that names no level is refused; `web_mercator` files are not supported; and the YAML reader handles what the traffic editor writes (block and flow maps and lists, at the root or on their own line, quoted strings with YAML escapes such as `\xE9` and `\U0001F600`, comments) but not anchors, tags or multi-line strings.
-
 ## Develop
 
 ```sh
@@ -114,3 +104,5 @@ npm test
 ## Status
 
 v0.1, a draft. Issues and pull requests welcome, above all from people who run Open-RMF or IMDF maps in real buildings. Started by [Cereal Robotics](https://cereal.bot), Apache-2.0.
+
+A converter from Open-RMF `.building.yaml` is planned for a later version.

@@ -32,14 +32,14 @@ test('validate: a broken file fails with exit 1 and names the path', () => {
   }
 });
 
-test('from-rmf prints the converted map', () => {
-  const r = run('from-rmf', 'test/fixtures/example-office.building.yaml');
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout), readJson('test/fixtures/example-office.expected.json'));
-});
-
 test('usage errors exit 2', () => {
   assert.equal(run().status, 2);
   assert.equal(run('validate').status, 2);
-  assert.equal(run('from-rmf', 'a', 'b').status, 2);
+});
+
+test('from-rmf is an unknown command in v0.1', () => {
+  const r = run('from-rmf', 'examples/example-tower.json');
+  assert.equal(r.status, 2);
+  assert.equal(r.stdout, '');
+  assert.match(r.stderr, /^usage:\n  building-map validate <file\.json> \[more files\]\n$/);
 });
