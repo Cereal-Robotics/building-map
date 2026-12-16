@@ -84,10 +84,9 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
 
   for (const [liftName, liftOrNull] of Object.entries(src.lifts ?? {})) {
     const lift = liftOrNull ?? {};
-    const served = Object.keys(lift.level_doors ?? {});
-    for (const l of served) if (!floorOf.has(l)) throw new Error(`lift "${liftName}" serves unknown level "${l}"`);
-    // Open-RMF lifts stop only where they have level_doors.
-    const floors = levels.filter((l) => served.includes(l.levelName));
+    const served = servedLevels(liftName, lift, floorOf);
+    // Open-RMF lifts stop only where they have doors listed in level_doors.
+    const floors = levels.filter((l) => served.has(l.levelName));
     if (floors.length < 2) {
       warnings.push(`lift "${liftName}" has doors on fewer than 2 levels; skipped`);
       continue;
@@ -110,6 +109,25 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
     warnings.push(`${doc.portals.length} portals have robots: [] (no robot may use them); list the robots that may`);
   }
   return { doc, warnings };
+}
+
+// The levels where a lift has at least one door. Every door named in
+// level_doors must be one the lift declares under doors.
+function servedLevels(liftName, lift, floorOf) {
+  const levelDoors = lift.level_doors ?? {};
+  if (!isMap(levelDoors)) throw new Error(`lift "${liftName}": level_doors is not a map`);
+  const declared = new Set(Object.keys(isMap(lift.doors) ? lift.doors : {}));
+  const served = new Set();
+  for (const [l, doors] of Object.entries(levelDoors)) {
+    if (!floorOf.has(l)) throw new Error(`lift "${liftName}" serves unknown level "${l}"`);
+    if (doors == null) continue;
+    if (!Array.isArray(doors)) throw new Error(`lift "${liftName}": level_doors for level "${l}" is not a list`);
+    for (const d of doors) {
+      if (!declared.has(String(d))) throw new Error(`lift "${liftName}" lists door "${d}" on level "${l}", but the lift has no such door`);
+    }
+    if (doors.length > 0) served.add(l);
+  }
+  return served;
 }
 
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

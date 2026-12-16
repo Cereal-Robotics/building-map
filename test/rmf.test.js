@@ -62,17 +62,24 @@ lifts:
   L:
     x: 1
     y: 2
+    doors: {d: {width: 1}, e: {width: 1}}
 ${lift}
 `;
 
 test('a lift becomes a portal only on levels where it has doors', () => {
   const both = fromRmf(TWO('[]', '    level_doors: {a: [d], b: [d]}'));
   assert.deepEqual(both.doc.portals.map((p) => [p.id, p.floors, p.point, p.robots]), [['l', ['a', 'b'], [1, 2], []]]);
-  for (const lift of ['    level_doors: {a: [d]}', '    level_doors: {}', '    depth: 2']) {
+  for (const lift of ['    level_doors: {a: [d]}', '    level_doors: {}', '    depth: 2', '    level_doors: {a: [d], b: []}', '    level_doors: {a: [d, e], b:}']) {
     const { doc, warnings } = fromRmf(TWO('[]', lift));
     assert.deepEqual(doc.portals, []);
     assert.deepEqual(warnings, ['lift "L" has doors on fewer than 2 levels; skipped']);
   }
+});
+
+test('a lift door the lift does not declare is refused, not counted', () => {
+  assert.throws(() => fromRmf(TWO('[]', '    level_doors: {a: [d], b: [z]}')), /lift "L" lists door "z" on level "b", but the lift has no such door/);
+  assert.throws(() => fromRmf(TWO('[]', '    level_doors: {a: [d], b: d}')), /level_doors for level "b" is not a list/);
+  assert.throws(() => fromRmf(TWO('[]', '    level_doors: [a, b]')), /level_doors is not a map/);
 });
 
 test('levels offset by fiducials are refused, aligned ones convert', () => {
