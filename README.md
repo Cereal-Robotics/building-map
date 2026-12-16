@@ -59,7 +59,7 @@ The schema is [schema/building-map-0.1.schema.json](schema/building-map-0.1.sche
 | `rules` | `id`, `kind`, `places`. `no_go`: robots must not enter. `private`: robots may enter, cameras and recording stay off. Both need places with a polygon. `closed`: robots must not enter during `hours`. |
 | `alignments` | `robot`, `floor`, optional `map`, and `transform`: `x`, `y`, `yaw_rad`, `scale`. |
 
-**Coordinates.** Meters, in one building frame shared by every floor: x to the right, y up, angles in radians counterclockwise from +x. Points are `[x, y]`; polygons are lists of points, at least 3, not closed by repeating the first point.
+**Coordinates.** Meters, in one building frame shared by every floor: x to the right, y up, angles in radians counterclockwise from +x. Points are `[x, y]`; polygons are lists of points, at least 3, not closed by repeating the first point. A polygon must be a simple ring (its outline does not cross or touch itself) enclosing at least 1e-6 square meters (0.000001 m2).
 
 **Alignments.** A point `p` in a robot's own map is at `scale * R(yaw_rad) * p + (x, y)` in the building frame. To send a robot to a place, apply the inverse to the place's point. `toBuilding` and `toRobot` in [src/transform.js](src/transform.js) do both.
 

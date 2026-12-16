@@ -120,6 +120,17 @@ test('concave rooms and corners in a straight run stay valid', () => {
   assert.deepEqual(validate(doc), { valid: true, errors: [], warnings: [] });
 });
 
+test('a small room far from the origin keeps its area', () => {
+  // A square of side 1/16 m has 1/256 m2 wherever it is; far out, absolute
+  // shoelace products lose that to rounding.
+  const side = 1 / 16;
+  for (const shift of [0, 2 ** 23]) {
+    const doc = tower();
+    place(doc, 'f2-office-3').polygon = [[0, 0], [side, 0], [side, side], [0, side]].map(([x, y]) => [x + shift, y + shift]);
+    assert.deepEqual(validate(doc), { valid: true, errors: [], warnings: [] }, `shift ${shift}`);
+  }
+});
+
 test('same robot may have two maps on one floor', () => {
   const doc = tower();
   doc.alignments.push({ ...structuredClone(doc.alignments[1]), map: 'night-map' });

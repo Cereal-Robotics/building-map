@@ -148,7 +148,7 @@ function crossCheck(doc) {
   return { errors, warnings };
 }
 
-// Smallest area, in square meters, a polygon must enclose.
+// Smallest area, in square meters, a polygon must enclose (documented in the README).
 const MIN_AREA_M2 = 1e-6;
 const MAX_COORD_M = 1e100;
 
@@ -178,11 +178,10 @@ function polygonProblem(points) {
       if (bad) return `polygon outline crosses or touches itself (edges ${i} and ${j}); it must be a simple ring`;
     }
   }
+  // Shoelace sum relative to the first corner, so a small room far from the
+  // origin does not lose its area to rounding.
   let twice = 0;
-  for (let i = 0; i < n; i++) {
-    const [p, q] = [points[i], points[(i + 1) % n]];
-    twice += p[0] * q[1] - q[0] * p[1];
-  }
+  for (let i = 1; i < n - 1; i++) twice += cross(points[0], points[i], points[i + 1]);
   if (Math.abs(twice) / 2 < MIN_AREA_M2) return 'polygon has no area';
   return null;
 }
