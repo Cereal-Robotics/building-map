@@ -123,11 +123,15 @@ test('concave rooms and corners in a straight run stay valid', () => {
 test('a small room far from the origin keeps its area', () => {
   // A square of side 1/16 m has 1/256 m2 wherever it is; far out, absolute
   // shoelace products lose that to rounding.
-  const side = 1 / 16;
+  const s = 1 / 16;
+  const square = [[0, 0], [s, 0], [s, s], [0, s]];
+  const lShape = [[0, 0], [s, 0], [s, s / 2], [s / 2, s / 2], [s / 2, s], [0, s]];
   for (const shift of [0, 2 ** 23]) {
-    const doc = tower();
-    place(doc, 'f2-office-3').polygon = [[0, 0], [side, 0], [side, side], [0, side]].map(([x, y]) => [x + shift, y + shift]);
-    assert.deepEqual(validate(doc), { valid: true, errors: [], warnings: [] }, `shift ${shift}`);
+    for (const outline of [square, lShape]) {
+      const doc = tower();
+      place(doc, 'f2-office-3').polygon = outline.map(([x, y]) => [x + shift, y + shift]);
+      assert.deepEqual(validate(doc), { valid: true, errors: [], warnings: [] }, `shift ${shift}, ${outline.length} corners`);
+    }
   }
 });
 
