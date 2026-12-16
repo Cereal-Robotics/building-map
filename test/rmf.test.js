@@ -29,18 +29,56 @@ levels:
       - [1.25, 2.5, 0, desk, {}]
       - [3, 4, 0, ""]
       - [5, 4, 0, ""]
-      - [7.5, -1, desk]
+      - [7.5, -1, sofa]
     doors:
-      - [1, 2, {name: [1, ''], type: [1, hinged]}]
+      - [1, 2, {name: [1, side door], type: [1, hinged]}]
 `;
 
-test('cartesian_meters keeps coordinates, keeps y, drops a repeated name, names unnamed doors, allows no robot', () => {
+test('cartesian_meters keeps coordinates and y, reads both vertex forms, allows no robot', () => {
   const { doc, warnings } = fromRmf(METERS);
-  assert.deepEqual(doc.places.map((p) => [p.id, p.point]), [['ground-desk', [1.25, 2.5]]]);
-  assert.deepEqual(doc.portals, [{ id: 'ground-door-1', kind: 'door', name: 'ground door 1', floors: ['ground'], point: [4, 4], robots: [] }]);
-  assert.match(warnings[0], /two places named "desk"; kept the first/);
-  assert.match(warnings[1], /1 portals have robots: \[\]/);
+  assert.deepEqual(doc.places.map((p) => [p.id, p.point]), [['ground-desk', [1.25, 2.5]], ['ground-sofa', [7.5, -1]]]);
+  assert.deepEqual(doc.portals, [{ id: 'side-door', kind: 'door', name: 'side door', floors: ['ground'], point: [4, 4], robots: [] }]);
+  assert.deepEqual(warnings, ['1 portals have robots: [] (no robot may use them); list the robots that may']);
   assert.equal(validate(doc).valid, true);
+});
+
+const ONE = (vertices, doors = '[]', lifts = '{}') => `
+coordinate_system: cartesian_meters
+levels:
+  ground:
+    vertices: ${vertices}
+    doors: ${doors}
+lifts: ${lifts}
+`;
+
+test('ids come from names, so reordering and inserting keep the published ids', () => {
+  const ids = (yaml) => {
+    const { doc } = fromRmf(yaml);
+    return Object.fromEntries([...doc.places, ...doc.portals].map((p) => [p.name, [p.id, p.point]]));
+  };
+  const before = ids(ONE('[[0, 0, 0, Room A], [1, 0, 0, ""], [2, 0, 0, ""]]', '[[1, 2, {name: [1, Front]}]]'));
+  const after = ids(
+    ONE(
+      '[[5, 5, 0, Lab], [1, 0, 0, ""], [2, 0, 0, ""], [0, 0, 0, Room A], [3, 0, 0, ""]]',
+      '[[2, 4, {name: [1, Back]}], [1, 2, {name: [1, Front]}]]',
+    ),
+  );
+  assert.deepEqual(before, { 'Room A': ['ground-room-a', [0, 0]], Front: ['front', [1.5, 0]] });
+  assert.deepEqual(after, { ...before, Lab: ['ground-lab', [5, 5]], Back: ['back', [2.5, 0]] });
+});
+
+test('names that would share an id, or give none, are refused in any order', () => {
+  for (const vertices of ['[[0, 0, 0, Room A], [1, 0, 0, Room-A]]', '[[1, 0, 0, Room-A], [0, 0, 0, Room A]]']) {
+    assert.throws(() => fromRmf(ONE(vertices)), /place "Room[- ]A" on level "ground" and place "Room[- ]A" on level "ground" would both get id "ground-room-a"; rename one/);
+  }
+  const long = 'x'.repeat(50);
+  assert.throws(() => fromRmf(ONE(`[[0, 0, 0, ${long}1], [1, 0, 0, ${long}2]]`)), /would both get id "ground-x{41}"/);
+  assert.throws(() => fromRmf(ONE('[[0, 0, 0, a], [1, 0, 0, b]]', '[[0, 1, {name: [1, Ground]}]]')), /door "Ground" and level "ground" would both get id "ground"/);
+  const liftNamedLikeALevel = 'coordinate_system: cartesian_meters\nlevels: {a: {elevation: 0}, b: {elevation: 4}}\nlifts: {A: {doors: {d: {}}, level_doors: {a: [d], b: [d]}}}\n';
+  assert.throws(() => fromRmf(liftNamedLikeALevel), /lift "A" and level "a" would both get id "a"/);
+  assert.throws(() => fromRmf('coordinate_system: cartesian_meters\nlevels:\n  "***": {}\n'), /level "\*\*\*" has no letters or digits to make an id from; rename it/);
+  assert.throws(() => fromRmf(ONE('[[0, 0, 0, Desk], [1, 0, 0, desk]]')), /level "ground" has two places named "desk"; rename one/);
+  assert.throws(() => fromRmf(ONE('[[0, 0, 0, a], [1, 0, 0, b]]', '[[0, 1, {name: [1, ""]}]]')), /level "ground" door 1 has no name; name it in the traffic editor/);
 });
 
 test('rejects what it cannot convert', () => {

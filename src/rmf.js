@@ -9,12 +9,15 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
   const src = parseYaml(yamlText);
   if (!isMap(src) || !isMap(src.levels)) throw new Error('not an Open-RMF building file: no "levels" map');
   const warnings = [];
-  const taken = new Set();
-  const uniq = (text, fallback) => {
-    const base = slug(text) || fallback;
-    let id = base;
-    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
-    taken.add(id);
+  // Ids come from names alone, never from the order things appear in the
+  // file, so they stay put when the file is edited. Two things whose names
+  // give one id, or a name that gives none, are refused: rename them.
+  const owners = new Map();
+  const claimId = (text, what) => {
+    const id = slug(text);
+    if (!id) throw new Error(`${what} has no letters or digits to make an id from; rename it`);
+    if (owners.has(id)) throw new Error(`${what} and ${owners.get(id)} would both get id "${id}"; rename one`);
+    owners.set(id, what);
     return id;
   };
 
@@ -40,7 +43,7 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
 
   const floorOf = new Map();
   for (const { levelName, level } of levels) {
-    const id = uniq(levelName, 'floor');
+    const id = claimId(levelName, `level "${levelName}"`);
     const exact = levelTransform(levelName, level, coords);
     floorOf.set(levelName, { id, exact, toMeters: (p) => exact(p).map(round) });
     const floor = { id, name: levelName };
@@ -57,13 +60,11 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
     for (const v of vertices) {
       if (!v.name) continue;
       const key = v.name.toLowerCase().replace(/\s+/g, ' ');
-      if (names.has(key)) {
-        warnings.push(`level "${levelName}" has two places named "${v.name}"; kept the first`);
-        continue;
-      }
+      // Keeping either one would depend on the order of the vertices.
+      if (names.has(key)) throw new Error(`level "${levelName}" has two places named "${v.name}"; rename one`);
       names.add(key);
       doc.places.push({
-        id: uniq(`${floor}-${v.name}`, `${floor}-place`),
+        id: claimId(`${floor}-${v.name}`, `place "${v.name}" on level "${levelName}"`),
         floor,
         name: v.name,
         kind: param(v.params, 'is_charger') === true ? 'charger' : 'stop',
@@ -74,9 +75,11 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
     (level.doors ?? []).forEach((door, i) => {
       const [a, b] = [vertices[door[0]], vertices[door[1]]];
       if (!a || !b) throw new Error(`level "${levelName}" door ${i + 1} points at a missing vertex`);
-      const doorName = String(param(door[2], 'name') ?? '').trim() || `${levelName} door ${i + 1}`;
+      // A number from the door's place in the list would change when doors are added.
+      const doorName = String(param(door[2], 'name') ?? '').trim();
+      if (!doorName) throw new Error(`level "${levelName}" door ${i + 1} has no name; name it in the traffic editor`);
       doc.portals.push({
-        id: uniq(doorName, 'door'),
+        id: claimId(doorName, `door "${doorName}"`),
         kind: 'door',
         name: doorName,
         floors: [floor],
@@ -99,7 +102,7 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
     }
     const ref = floorOf.get(liftRef);
     const portal = {
-      id: uniq(liftName, 'lift'),
+      id: claimId(liftName, `lift "${liftName}"`),
       kind: 'elevator',
       name: liftName,
       floors: floors.map((l) => floorOf.get(l.levelName).id),
