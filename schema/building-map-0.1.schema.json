@@ -60,11 +60,11 @@
       "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
     },
     "name": {
-      "description": "Human-readable name. Not blank: it has at least one character that is not white space.",
+      "description": "Human-readable name. Not blank: it has at least one character that is not white space (white space here is every character ECMAScript's \\s matches, plus U+0085 NEXT LINE and U+180E MONGOLIAN VOWEL SEPARATOR).",
       "type": "string",
       "minLength": 1,
       "maxLength": 120,
-      "pattern": "\\S"
+      "pattern": "[^\\s\\u0085\\u180e]"
     },
     "aliases": {
       "description": "Other names people use for the same thing, for example \"2F lobby\".",

@@ -33,7 +33,7 @@ function schemaMessage(e) {
   if (e.keyword === 'required') return `missing field "${e.params.missingProperty}"`;
   if (e.keyword === 'false schema') return 'only closed rules may have hours';
   if (e.keyword === 'oneOf') return 'give either point or polygon, not both';
-  if (e.keyword === 'pattern' && e.params.pattern === '\\S') return 'must not be blank';
+  if (e.keyword === 'pattern' && e.params.pattern === schema.$defs.name.pattern) return 'must not be blank';
   if (e.keyword === 'enum') return `${e.message}: ${e.params.allowedValues.join(', ')}`;
   return e.message;
 }

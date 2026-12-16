@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validate } from '../src/validate.js';
+import { validate, schema } from '../src/validate.js';
+import { nameKey, isBlank } from '../src/names.js';
 import { read, readJson } from './helpers.js';
 
 const EXAMPLES = ['example-tower', 'example-clinic', 'example-warehouse'];
@@ -79,6 +80,16 @@ const FAILS = [
   ['building name of only a zero-width space', (d) => { d.building.name = '\u200B'; }, '/building/name', 'must not be blank'],
   ['polygon too large to check', (d) => { place(d, 'f2-lobby').polygon = [[0, 0], [1e200, 1e200], [2e200, 2e200]]; }, '/places/3/polygon', 'polygon coordinates are too large to check'],
   ['zero scale', (d) => { d.alignments[0].transform.scale = 0; }, '/alignments/0/transform/scale', 'must be > 0'],
+  ['place name of only NEXT LINE', (d) => { place(d, 'f2-lobby').name = '\u0085'; }, '/places/3/name', 'must not be blank'],
+  ['alias of only NEXT LINE and a Mongolian vowel separator', (d) => { place(d, 'f2-lobby').aliases = ['\u0085\u180e']; }, '/places/3/aliases/0', 'must not be blank'],
+  ['floor name of NEXT LINE and a space', (d) => { d.floors[0].name = '\u0085 '; }, '/floors/0/name', 'must not be blank'],
+  ['portal name of only a Mongolian vowel separator', (d) => { portal(d, 'lift-a').name = '\u180e'; }, '/portals/2/name', 'must not be blank'],
+  ['building name of only NEXT LINE', (d) => { d.building.name = '\u0085'; }, '/building/name', 'must not be blank'],
+  ['floor name of NEXT LINE and a zero-width space', (d) => { d.floors[1].name = '\u0085\u200B'; }, '/floors/1/name', 'must not be blank'],
+  ['building name of NEXT LINE and a zero-width space', (d) => { d.building.name = '\u200B\u0085'; }, '/building/name', 'must not be blank'],
+  ['alias equal to another place name but for a trailing NEXT LINE', (d) => { place(d, 'f2-reception').aliases = ['Office 3\u0085']; }, '/places/5/name', 'name "Office 3" is already used by place "f2-reception"'],
+  ['floor alias equal to another floor name but for a leading NEXT LINE', (d) => { d.floors[0].name = 'Ground'; d.floors[1].aliases = ['\u0085Ground']; }, '/floors/1/aliases/0', 'name "\u0085Ground" is already used by floor "f1"'],
+  ['portal name equal to another but for a trailing Mongolian vowel separator', (d) => { portal(d, 'lift-a').name = 'Lift'; portal(d, 'stairs-east').name = 'Lift\u180e'; }, '/portals/3/name', 'name "Lift\u180e" is already used by portal "lift-a"'],
 ];
 
 for (const [name, change, path, message] of FAILS) {
@@ -174,4 +185,18 @@ test('warns on a portal robot with no alignment', () => {
   const result = validate(doc);
   assert.equal(result.valid, true);
   assert.deepEqual(result.warnings, [{ path: '/portals/1/robots/0', message: 'robot "robot-9" has no alignment in this file' }]);
+});
+
+test('NEXT LINE and the Mongolian vowel separator count as white space in names', () => {
+  for (const space of ['\u0085', '\u180e']) {
+    assert.equal(isBlank(space), true);
+    assert.equal(isBlank(`${space} \u200B${space}`), true);
+    assert.equal(isBlank(`a${space}`), false);
+    assert.equal(nameKey(`Lobby${space}`), nameKey('Lobby'));
+    assert.equal(nameKey(`${space}Lobby${space}\t`), 'Lobby');
+    assert.equal(nameKey(`Lob${space}by`), `Lob${space}by`);
+  }
+  const pattern = new RegExp(schema.$defs.name.pattern, 'u');
+  for (const blank of ['\u0085', '\u180e', ' \u0085\t\u3000']) assert.equal(pattern.test(blank), false, JSON.stringify(blank));
+  assert.equal(pattern.test('\u0085a'), true);
 });
