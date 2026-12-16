@@ -102,7 +102,7 @@ npx building-map from-rmf file.building.yaml > out.json
 
 It maps levels to floors, named vertices to places (as points; vertices marked `is_charger` become chargers), doors to door portals and lifts to elevator portals. Both `cartesian_meters` files and legacy `reference_image` files are read; for the latter, each level's scale comes from its measurements and y is flipped to point up. Open-RMF does not say which robots may use a door or lift, so converted portals start with `"robots": []` (none) and the converter says so; list the robots that may use each one, then add rules and alignments by hand. A lift becomes a portal only on the levels where it has doors. When two vertices on one level share a name, the first is kept and the converter warns. The result is validated before it is printed.
 
-Limits in v0.1: levels must already share one frame. Fiducial alignment is not applied, and a file whose levels have matching fiducials more than 0.25 m apart is refused rather than converted wrong; `web_mercator` files are not supported; and the YAML reader handles what the traffic editor writes (block and flow maps and lists, quoted strings, comments) but not anchors, tags or multi-line strings.
+Limits in v0.1: levels must already share one frame. Fiducial alignment is not applied, and a file whose levels have matching fiducials more than 0.25 m apart is refused rather than converted wrong; `web_mercator` files are not supported; and the YAML reader handles what the traffic editor writes (block and flow maps and lists, at the root or on their own line, quoted strings with YAML escapes such as `\xE9` and `\U0001F600`, comments) but not anchors, tags or multi-line strings.
 
 ## Develop
 

@@ -1,6 +1,6 @@
 // A small YAML reader for the subset that Open-RMF's traffic editor writes in
 // .building.yaml files: block maps and lists, flow lists and maps, plain and
-// quoted scalars, and comments. Anchors, aliases, tags, multi-line strings and
+// quoted scalars (with YAML's double-quoted escapes), and comments. Anchors, aliases, tags, multi-line strings and
 // multiple documents are not supported and raise a clear error.
 
 export function parseYaml(text) {
@@ -54,10 +54,15 @@ function stripComment(s) {
 
 const isDash = (t) => t === '-' || t.startsWith('- ');
 
+// Every node, at the root, under a key or in a list, is read the same way: a
+// block list, a block map, or a flow collection or scalar on its own line.
 function parseNode(state, minIndent) {
   const line = state.lines[state.pos];
   if (!line || line.indent < minIndent) return null;
-  return isDash(line.text) ? parseSeq(state, line.indent) : parseMap(state, line.indent);
+  if (isDash(line.text)) return parseSeq(state, line.indent);
+  if (splitKey(line.text, line)) return parseMap(state, line.indent);
+  state.pos++;
+  return parseValue(state, line.text, line);
 }
 
 function parseSeq(state, indent) {
@@ -226,11 +231,7 @@ class Flow {
     const raw = this.s.slice(this.i, j + 1);
     this.i = j + 1;
     if (q === "'") return raw.slice(1, -1).replaceAll("''", "'");
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return fail(this.line, `unsupported escape in ${raw}`);
-    }
+    return unescapeDouble(raw.slice(1, -1), raw, this.line);
   }
 
   plain() {
@@ -243,6 +244,38 @@ class Flow {
     }
     return scalar(this.s.slice(start, this.i).trim(), this.line);
   }
+}
+
+// YAML 1.2 double-quoted escapes (spec 5.7), as PyYAML's yaml.dump writes them.
+const ESCAPES = {
+  0: '\0', a: '\x07', b: '\b', t: '\t', '\t': '\t', n: '\n', v: '\v', f: '\f', r: '\r', e: '\x1b',
+  ' ': ' ', '"': '"', '/': '/', '\\': '\\', N: '\x85', _: '\xa0', L: '\u2028', P: '\u2029',
+};
+const HEX_DIGITS = { x: 2, u: 4, U: 8 };
+
+function unescapeDouble(body, raw, line) {
+  let out = '';
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (c !== '\\') {
+      out += c;
+      continue;
+    }
+    const e = body[++i];
+    if (Object.hasOwn(ESCAPES, e)) {
+      out += ESCAPES[e];
+      continue;
+    }
+    const digits = HEX_DIGITS[e];
+    const hex = digits ? body.slice(i + 1, i + 1 + digits) : '';
+    if (!digits || !new RegExp(`^[0-9a-fA-F]{${digits}}$`).test(hex)) fail(line, `unsupported escape in ${raw}`);
+    const code = parseInt(hex, 16);
+    if (code > 0x10ffff) fail(line, `escape out of range in ${raw}`);
+    // \u keeps UTF-16 halves, so an escaped surrogate pair joins as it does in JSON.
+    out += e === 'u' ? String.fromCharCode(code) : String.fromCodePoint(code);
+    i += digits;
+  }
+  return out;
 }
 
 // YAML 1.2 core schema.

@@ -101,6 +101,58 @@ test('yaml reader: rejects what it does not support', () => {
   assert.throws(() => parseYaml('a: 1\n---\nb: 2\n'), /one YAML document/);
 });
 
+test('yaml reader: YAML double-quoted escapes, as yaml.dump writes non-ASCII names', () => {
+  assert.deepEqual(
+    parseYaml(String.raw`a: "Caf\xE9 \u00e9\U0001F600 \t\"\\\/\N\_\0\e"` + '\n'),
+    { a: 'Caf\u00e9 \u00e9\u{1F600} \t"\\/\u0085\u00a0\u0000\u001b' },
+  );
+  assert.deepEqual(parseYaml(String.raw`{"\x41": ["\uD83D\uDE00"]}` + '\n'), { A: ['\u{1F600}'] });
+  for (const bad of [String.raw`"\q"`, String.raw`"\x4"`, String.raw`"\U00110000"`, String.raw`"end\"`]) {
+    assert.throws(() => parseYaml(`a: ${bad}\n`), /unsupported escape|out of range|unterminated/, bad);
+  }
+});
+
+test('yaml reader: a flow node on its own line reads like the same node inline', () => {
+  const inline = 'levels: {ground: {elevation: 0}}\nname: x\n';
+  const expected = { levels: { ground: { elevation: 0 } }, name: 'x' };
+  assert.deepEqual(parseYaml(inline), expected);
+  assert.deepEqual(parseYaml('levels:\n  {ground: {elevation: 0}}\nname: x\n'), expected);
+  assert.deepEqual(parseYaml('levels:\n  {ground:\n    {elevation: 0}}\nname:\n  "x"\n'), expected);
+  assert.deepEqual(parseYaml('{levels: {ground: {elevation: 0}},\n name: x}\n'), expected);
+  assert.deepEqual(parseYaml('- \n  [1, 2]\n- {a: b}\n'), [[1, 2], { a: 'b' }]);
+  // What the reader refuses inline it refuses on its own line too.
+  assert.throws(() => parseYaml('{a: 1, a: 2}\n'), /duplicate key "a"/);
+  assert.throws(() => parseYaml('a:\n  {b: 1, b: 2}\n'), /duplicate key "b"/);
+  assert.throws(() => parseYaml('a:\n  [&x 1]\n'), /unsupported YAML syntax/);
+  assert.throws(() => parseYaml('a:\n  plain\n  more\n'), /unexpected indentation/);
+  assert.throws(() => parseYaml('{a: 1}\nb: 2\n'), /unexpected indentation/);
+});
+
+test('converter: escaped names and equivalent block and flow documents give one map', () => {
+  const block = String.raw`coordinate_system: cartesian_meters
+name: "Caf\xE9 Tower"
+levels:
+  "Niveau \xE9":
+    elevation: 0
+    vertices:
+      - [1, 2, 0, "Salle \U0001F600"]
+`;
+  const flowRoot = String.raw`{coordinate_system: cartesian_meters, name: "Caf\xE9 Tower", levels: {"Niveau \xE9": {elevation: 0, vertices: [[1, 2, 0, "Salle \U0001F600"]]}}}`;
+  const flowUnder = String.raw`coordinate_system: cartesian_meters
+name: "Caf\xE9 Tower"
+levels:
+  {"Niveau \xE9": {elevation: 0,
+    vertices: [[1, 2, 0, "Salle \U0001F600"]]}}
+`;
+  const { doc } = fromRmf(block);
+  assert.equal(doc.building.name, 'Caf\u00e9 Tower');
+  assert.deepEqual(doc.floors, [{ id: 'niveau-e', name: 'Niveau \u00e9', elevation_m: 0 }]);
+  assert.deepEqual(doc.places.map((p) => [p.id, p.name, p.point]), [['niveau-e-salle', 'Salle \u{1F600}', [1, 2]]]);
+  assert.equal(validate(doc).valid, true);
+  assert.deepEqual(fromRmf(flowRoot), fromRmf(block));
+  assert.deepEqual(fromRmf(flowUnder), fromRmf(block));
+});
+
 test('alignment transform and its inverse', () => {
   const t = { x: 10, y: 5, yaw_rad: Math.PI / 2, scale: 2 };
   const b = toBuilding([1, 0], t);
