@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Cereal-Robotics/building-map/schema/building-map-0.1.schema.json",
+  "title": "building-map 0.1",
+  "description": "The map a building owns, shared by every robot in it: floors, named places, portals, rules and per-robot alignments. Coordinates are meters in one building frame shared by all floors: x to the right, y up, right-handed, angles in radians counterclockwise from +x.",
+  "type": "object",
+  "required": ["format", "building", "floors", "places", "portals", "rules", "alignments"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "description": "Format name and version. Always \"building-map/0.1\" for this version.",
+      "const": "building-map/0.1"
+    },
+    "building": {
+      "description": "The building this map belongs to.",
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "Stable id of the building." },
+        "name": { "$ref": "#/$defs/name", "description": "Name staff use for the building." },
+        "timezone": {
+          "description": "IANA time zone name the building runs on, for example \"UTC\", \"CET\" or an Area/Location name. Numeric offsets such as \"+07:00\" are not names and are rejected. Required when any rule has hours.",
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$"
+        }
+      }
+    },
+    "floors": {
+      "description": "Floors, listed from the lowest to the highest.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/floor" }
+    },
+    "places": {
+      "description": "Named places: rooms, areas, stops and chargers. Each is named once, here.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/place" }
+    },
+    "portals": {
+      "description": "Doors, elevators and stairs that robots pass through, and which robots may use them.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/portal" }
+    },
+    "rules": {
+      "description": "Rules that apply to places: no-go areas, private rooms and closed hours.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/rule" }
+    },
+    "alignments": {
+      "description": "For each robot and floor, the transform from the robot's own map to the building frame.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/alignment" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "description": "Stable id. Lowercase letters, digits, '-', '_' and '.', starting with a letter or digit. Ids are unique across floors, places, portals and rules in one file and must not change once published.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "name": {
+      "description": "Human-readable name. Not blank: it has at least one character that is not white space (white space here is every character ECMAScript's \\s matches, plus U+0085 NEXT LINE and U+180E MONGOLIAN VOWEL SEPARATOR).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "[^\\s\\u0085\\u180e]"
+    },
+    "aliases": {
+      "description": "Other names people use for the same thing, for example \"2F lobby\".",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/name" }
+    },
+    "point": {
+      "description": "A point [x, y] in meters in the building frame.",
+      "type": "array",
+      "prefixItems": [
+        { "type": "number", "description": "x in meters." },
+        { "type": "number", "description": "y in meters." }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "polygon": {
+      "description": "A simple polygon as a list of [x, y] points in meters, at least 3, in order. The ring closes itself; do not repeat the first point.",
+      "type": "array",
+      "minItems": 3,
+      "items": { "$ref": "#/$defs/point" }
+    },
+    "floor": {
+      "description": "One floor of the building.",
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "Stable id of the floor." },
+        "name": { "$ref": "#/$defs/name", "description": "Name staff use for the floor, for example \"Floor 2\"." },
+        "aliases": { "$ref": "#/$defs/aliases", "description": "Other names for it, for example on signs or in older apps." },
+        "elevation_m": { "type": "number", "description": "Height of the floor above the building's reference level, in meters." }
+      }
+    },
+    "place": {
+      "description": "A named place on one floor, with either a point or a polygon.",
+      "type": "object",
+      "required": ["id", "floor", "name", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "Stable id of the place." },
+        "floor": { "$ref": "#/$defs/id", "description": "Id of the floor the place is on." },
+        "name": { "$ref": "#/$defs/name", "description": "The one name staff use for the place." },
+        "aliases": { "$ref": "#/$defs/aliases", "description": "Other names for it, for example on signs or in older apps." },
+        "kind": {
+          "description": "What the place is. room: an enclosed room. area: an open zone. corridor: a hallway. lobby: an entrance or elevator lobby. stop: a point where a robot stops to serve people. charger: a charging spot. dock: a loading or parking spot. other: anything else.",
+          "enum": ["room", "area", "corridor", "lobby", "stop", "charger", "dock", "other"]
+        },
+        "point": { "$ref": "#/$defs/point", "description": "Where the place is, for points such as stops and chargers." },
+        "polygon": { "$ref": "#/$defs/polygon", "description": "The outline of the place, for rooms and areas." }
+      },
+      "oneOf": [
+        { "required": ["point"] },
+        { "required": ["polygon"] }
+      ]
+    },
+    "portal": {
+      "description": "A door, elevator or stairs, and which robots may use it.",
+      "type": "object",
+      "required": ["id", "kind", "name", "floors", "robots"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "Stable id of the portal." },
+        "kind": {
+          "description": "door: on one floor. elevator and stairs: connect two or more floors.",
+          "enum": ["door", "elevator", "stairs"]
+        },
+        "name": { "$ref": "#/$defs/name", "description": "Name staff use for the portal, for example \"Lift A\"." },
+        "aliases": { "$ref": "#/$defs/aliases", "description": "Other names for it, for example on signs or in older apps." },
+        "floors": {
+          "description": "Ids of the floors the portal is on (door) or serves (elevator, stairs), lowest first.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" }
+        },
+        "point": { "$ref": "#/$defs/point", "description": "Center of the door, or of the elevator car or stairwell, in the building frame." },
+        "robots": {
+          "description": "Which robots may use the portal: \"all\", or a list of robot ids. An empty list means no robot may use it.",
+          "oneOf": [
+            { "const": "all" },
+            { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/robot_id" } }
+          ]
+        }
+      },
+      "if": { "properties": { "kind": { "const": "door" } } },
+      "then": { "properties": { "floors": { "type": "array", "maxItems": 1 } } },
+      "else": { "properties": { "floors": { "type": "array", "minItems": 2 } } }
+    },
+    "robot_id": {
+      "description": "Id of a robot, as the building knows it, for example \"robot-1\".",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "hours": {
+      "description": "A weekly time window in the building's time zone. If \"to\" is earlier than \"from\", the window runs past midnight into the next day.",
+      "type": "object",
+      "required": ["days", "from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "days": {
+          "description": "Days the window starts on.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }
+        },
+        "from": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "description": "Start time, HH:MM, 24-hour clock." },
+        "to": { "type": "string", "pattern": "^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$", "description": "End time, HH:MM, 24-hour clock. \"24:00\" means the end of the day." }
+      }
+    },
+    "rule": {
+      "description": "A rule about one or more places. no_go: robots must not enter. private: robots may enter but cameras and recording stay off. closed: robots must not enter during the listed hours.",
+      "type": "object",
+      "required": ["id", "kind", "places"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "Stable id of the rule." },
+        "kind": { "enum": ["no_go", "private", "closed"], "description": "The kind of rule." },
+        "places": {
+          "description": "Ids of the places the rule applies to.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" }
+        },
+        "hours": {
+          "description": "For closed rules: when the places are closed.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/hours" }
+        },
+        "note": { "type": "string", "maxLength": 500, "description": "Why the rule exists, for the people who maintain the map." }
+      },
+      "if": { "properties": { "kind": { "const": "closed" } } },
+      "then": { "required": ["hours"] },
+      "else": { "properties": { "hours": false } }
+    },
+    "alignment": {
+      "description": "How one robot's own map lines up with the building frame on one floor. A point p in the robot's map is at scale * R(yaw_rad) * p + (x, y) in the building frame.",
+      "type": "object",
+      "required": ["robot", "floor", "transform"],
+      "additionalProperties": false,
+      "properties": {
+        "robot": { "$ref": "#/$defs/robot_id", "description": "Id of the robot." },
+        "floor": { "$ref": "#/$defs/id", "description": "Id of the floor." },
+        "map": { "type": "string", "minLength": 1, "maxLength": 120, "description": "Name of the robot's own map this transform is for, when the robot keeps more than one." },
+        "transform": {
+          "description": "2D similarity transform from the robot's map frame to the building frame.",
+          "type": "object",
+          "required": ["x", "y", "yaw_rad", "scale"],
+          "additionalProperties": false,
+          "properties": {
+            "x": { "type": "number", "description": "Shift along building x, in meters." },
+            "y": { "type": "number", "description": "Shift along building y, in meters." },
+            "yaw_rad": { "type": "number", "minimum": -6.283185307179586, "maximum": 6.283185307179586, "description": "Rotation in radians, counterclockwise." },
+            "scale": { "type": "number", "exclusiveMinimum": 0.000001, "maximum": 1000000, "description": "Building meters per robot map unit. 1 when the robot's map is in meters. Greater than 1e-6 and at most 1e6." }
+          }
+        }
+      }
+    }
+  }
+}

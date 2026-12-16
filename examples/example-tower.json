@@ -1,0 +1,53 @@
+{
+  "format": "building-map/0.1",
+  "building": { "id": "example-tower", "name": "Example Tower", "timezone": "UTC" },
+  "floors": [
+    { "id": "f1", "name": "Ground floor", "aliases": ["G", "Lobby level"], "elevation_m": 0 },
+    { "id": "f2", "name": "Floor 2", "aliases": ["2F"], "elevation_m": 4.2 },
+    { "id": "f3", "name": "Floor 3", "aliases": ["3F"], "elevation_m": 8.4 }
+  ],
+  "places": [
+    { "id": "f1-entrance", "floor": "f1", "name": "Main entrance", "aliases": ["Front lobby"], "kind": "lobby",
+      "polygon": [[0, 0], [10, 0], [10, 8], [0, 8]] },
+    { "id": "f1-mail-room", "floor": "f1", "name": "Mail room", "kind": "room",
+      "polygon": [[20, 0], [26, 0], [26, 5], [20, 5]] },
+    { "id": "f1-charger-1", "floor": "f1", "name": "Charger 1", "kind": "charger", "point": [12.5, 1.0] },
+    { "id": "f2-lobby", "floor": "f2", "name": "Lobby", "aliases": ["2F lobby"], "kind": "lobby",
+      "polygon": [[0, 0], [10, 0], [10, 8], [0, 8]] },
+    { "id": "f2-reception", "floor": "f2", "name": "Reception desk", "kind": "stop", "point": [6.0, 4.0] },
+    { "id": "f2-office-3", "floor": "f2", "name": "Office 3", "kind": "room",
+      "polygon": [[20, 10], [25, 10], [25, 15], [20, 15]] },
+    { "id": "f2-server-room", "floor": "f2", "name": "Server room", "kind": "room",
+      "polygon": [[26, 10], [30, 10], [30, 15], [26, 15]] },
+    { "id": "f2-kitchen", "floor": "f2", "name": "Kitchen", "aliases": ["Break room"], "kind": "room",
+      "polygon": [[20, 0], [28, 0], [28, 6], [20, 6]] },
+    { "id": "f3-meeting-a", "floor": "f3", "name": "Meeting room A", "kind": "room",
+      "polygon": [[0, 10], [8, 10], [8, 16], [0, 16]] },
+    { "id": "f3-print", "floor": "f3", "name": "Print station", "kind": "stop", "point": [18.0, 9.5] }
+  ],
+  "portals": [
+    { "id": "f1-front-door", "kind": "door", "name": "Front door", "floors": ["f1"], "point": [5.0, 0.0], "robots": "all" },
+    { "id": "f2-office-3-door", "kind": "door", "name": "Office 3 door", "floors": ["f2"], "point": [22.5, 10.0],
+      "robots": ["robot-1"] },
+    { "id": "lift-a", "kind": "elevator", "name": "Lift A", "floors": ["f1", "f2", "f3"], "point": [15.0, 10.0],
+      "robots": "all" },
+    { "id": "stairs-east", "kind": "stairs", "name": "East stairs", "floors": ["f1", "f2", "f3"], "point": [38.0, 10.0],
+      "robots": [] }
+  ],
+  "rules": [
+    { "id": "no-go-server-room", "kind": "no_go", "places": ["f2-server-room"] },
+    { "id": "private-office-3", "kind": "private", "places": ["f2-office-3"],
+      "note": "Cameras off. Robots may still deliver to the desk." },
+    { "id": "kitchen-closed", "kind": "closed", "places": ["f2-kitchen"],
+      "hours": [
+        { "days": ["mon", "tue", "wed", "thu", "fri"], "from": "19:00", "to": "07:00" },
+        { "days": ["sat", "sun"], "from": "00:00", "to": "24:00" }
+      ] }
+  ],
+  "alignments": [
+    { "robot": "robot-1", "floor": "f1", "transform": { "x": 12.4, "y": -3.1, "yaw_rad": 1.5708, "scale": 1 } },
+    { "robot": "robot-1", "floor": "f2", "transform": { "x": 12.4, "y": -3.0, "yaw_rad": 1.5708, "scale": 1 } },
+    { "robot": "robot-1", "floor": "f3", "transform": { "x": 12.5, "y": -3.1, "yaw_rad": 1.5690, "scale": 1 } },
+    { "robot": "robot-2", "floor": "f1", "map": "lobby-only", "transform": { "x": 0.8, "y": 0.5, "yaw_rad": 0, "scale": 0.05 } }
+  ]
+}

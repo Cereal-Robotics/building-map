@@ -1,0 +1,53 @@
+{
+  "format": "building-map/0.1",
+  "building": { "id": "example-clinic", "name": "Example Clinic", "timezone": "UTC" },
+  "floors": [
+    { "id": "ground", "name": "Ground floor", "elevation_m": 0 },
+    { "id": "level-1", "name": "Level 1", "elevation_m": 3.6 }
+  ],
+  "places": [
+    { "id": "waiting-room", "floor": "ground", "name": "Waiting room", "aliases": ["Reception"], "kind": "lobby",
+      "polygon": [[0, 0], [12, 0], [12, 9], [0, 9]] },
+    { "id": "pharmacy-window", "floor": "ground", "name": "Pharmacy window", "kind": "stop", "point": [14.0, 2.5] },
+    { "id": "exam-1", "floor": "ground", "name": "Exam room 1", "kind": "room",
+      "polygon": [[13, 5], [17, 5], [17, 9], [13, 9]] },
+    { "id": "exam-2", "floor": "ground", "name": "Exam room 2", "kind": "room",
+      "polygon": [[17, 5], [21, 5], [21, 9], [17, 9]] },
+    { "id": "imaging", "floor": "ground", "name": "Imaging room", "aliases": ["X-ray"], "kind": "room",
+      "polygon": [[21, 0], [27, 0], [27, 9], [21, 9]] },
+    { "id": "ground-charger", "floor": "ground", "name": "Charger", "kind": "charger", "point": [1.0, 10.5] },
+    { "id": "lab", "floor": "level-1", "name": "Lab", "kind": "room",
+      "polygon": [[0, 0], [10, 0], [10, 8], [0, 8]] },
+    { "id": "lab-drop", "floor": "level-1", "name": "Lab sample drop", "kind": "stop", "point": [5.0, 8.5] },
+    { "id": "staff-room", "floor": "level-1", "name": "Staff room", "kind": "room",
+      "polygon": [[12, 0], [18, 0], [18, 6], [12, 6]] },
+    { "id": "supply-room", "floor": "level-1", "name": "Supply room", "kind": "room",
+      "polygon": [[20, 0], [24, 0], [24, 4], [20, 4]] }
+  ],
+  "portals": [
+    { "id": "entrance", "kind": "door", "name": "Entrance", "floors": ["ground"], "point": [6.0, 0.0], "robots": "all" },
+    { "id": "exam-1-door", "kind": "door", "name": "Exam room 1 door", "floors": ["ground"], "point": [15.0, 5.0],
+      "robots": ["robot-1"] },
+    { "id": "exam-2-door", "kind": "door", "name": "Exam room 2 door", "floors": ["ground"], "point": [19.0, 5.0],
+      "robots": ["robot-1"] },
+    { "id": "service-lift", "kind": "elevator", "name": "Service lift", "floors": ["ground", "level-1"], "point": [11.0, 10.0],
+      "robots": ["robot-1", "robot-2"] }
+  ],
+  "rules": [
+    { "id": "exam-rooms-private", "kind": "private", "places": ["exam-1", "exam-2"],
+      "note": "Patients are examined here. Cameras and recording stay off." },
+    { "id": "imaging-no-go", "kind": "no_go", "places": ["imaging"] },
+    { "id": "pharmacy-closed", "kind": "closed", "places": ["pharmacy-window"],
+      "hours": [
+        { "days": ["mon", "tue", "wed", "thu", "fri"], "from": "18:00", "to": "08:30" },
+        { "days": ["sat"], "from": "13:00", "to": "24:00" },
+        { "days": ["sun"], "from": "00:00", "to": "24:00" }
+      ] }
+  ],
+  "alignments": [
+    { "robot": "robot-1", "floor": "ground", "transform": { "x": 2.0, "y": 1.5, "yaw_rad": 0, "scale": 1 } },
+    { "robot": "robot-1", "floor": "level-1", "transform": { "x": 2.1, "y": 1.4, "yaw_rad": 0.01, "scale": 1 } },
+    { "robot": "robot-2", "floor": "ground", "transform": { "x": -4.0, "y": 7.5, "yaw_rad": -1.5708, "scale": 1 } },
+    { "robot": "robot-2", "floor": "level-1", "transform": { "x": -4.0, "y": 7.6, "yaw_rad": -1.5708, "scale": 1 } }
+  ]
+}
