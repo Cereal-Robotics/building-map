@@ -1,0 +1,45 @@
+{
+  "format": "building-map/0.1",
+  "building": { "id": "example-warehouse", "name": "Example Warehouse", "timezone": "UTC" },
+  "floors": [
+    { "id": "floor", "name": "Warehouse floor", "elevation_m": 0 },
+    { "id": "mezzanine", "name": "Mezzanine", "elevation_m": 5 }
+  ],
+  "places": [
+    { "id": "dock-1", "floor": "floor", "name": "Dock 1", "kind": "dock", "point": [2.0, 1.0] },
+    { "id": "dock-2", "floor": "floor", "name": "Dock 2", "kind": "dock", "point": [8.0, 1.0] },
+    { "id": "dock-area", "floor": "floor", "name": "Dock area", "kind": "area",
+      "polygon": [[0, 0], [12, 0], [12, 6], [0, 6]] },
+    { "id": "aisle-a", "floor": "floor", "name": "Aisle A", "kind": "corridor",
+      "polygon": [[14, 0], [16, 0], [16, 40], [14, 40]] },
+    { "id": "aisle-b", "floor": "floor", "name": "Aisle B", "kind": "corridor",
+      "polygon": [[20, 0], [22, 0], [22, 40], [20, 40]] },
+    { "id": "packing", "floor": "floor", "name": "Packing station", "aliases": ["Pack out"], "kind": "area",
+      "polygon": [[30, 0], [40, 0], [40, 10], [30, 10]] },
+    { "id": "forklift-lane", "floor": "floor", "name": "Forklift lane", "kind": "corridor",
+      "polygon": [[24, 0], [28, 0], [28, 40], [24, 40]] },
+    { "id": "charger-1", "floor": "floor", "name": "Charger 1", "kind": "charger", "point": [42.0, 2.0] },
+    { "id": "charger-2", "floor": "floor", "name": "Charger 2", "kind": "charger", "point": [42.0, 4.0] },
+    { "id": "mezz-office", "floor": "mezzanine", "name": "Shift office", "kind": "room",
+      "polygon": [[30, 30], [40, 30], [40, 40], [30, 40]] },
+    { "id": "mezz-drop", "floor": "mezzanine", "name": "Office drop point", "kind": "stop", "point": [29.0, 35.0] }
+  ],
+  "portals": [
+    { "id": "freight-lift", "kind": "elevator", "name": "Freight lift", "floors": ["floor", "mezzanine"], "point": [29.0, 38.0],
+      "robots": ["robot-3"] },
+    { "id": "mezz-stairs", "kind": "stairs", "name": "Mezzanine stairs", "floors": ["floor", "mezzanine"], "point": [41.0, 38.0],
+      "robots": [] }
+  ],
+  "rules": [
+    { "id": "forklift-lane-no-go", "kind": "no_go", "places": ["forklift-lane"],
+      "note": "Forklifts only." },
+    { "id": "docks-closed-weekend", "kind": "closed", "places": ["dock-area", "dock-1", "dock-2"],
+      "hours": [{ "days": ["sat", "sun"], "from": "00:00", "to": "24:00" }] }
+  ],
+  "alignments": [
+    { "robot": "robot-1", "floor": "floor", "transform": { "x": 0, "y": 0, "yaw_rad": 0, "scale": 1 } },
+    { "robot": "robot-2", "floor": "floor", "transform": { "x": 44.0, "y": 0.5, "yaw_rad": 3.1416, "scale": 1 } },
+    { "robot": "robot-3", "floor": "floor", "transform": { "x": 28.5, "y": 36.0, "yaw_rad": -0.785, "scale": 1 } },
+    { "robot": "robot-3", "floor": "mezzanine", "transform": { "x": 28.5, "y": 36.1, "yaw_rad": -0.785, "scale": 1 } }
+  ]
+}
