@@ -45,6 +45,16 @@ const FAILS = [
   ['bad time', (d) => { rule(d, 'kitchen-closed').hours[0].from = '25:00'; }, '/rules/2/hours/0/from', 'must match pattern'],
   ['alignment on unknown floor', (d) => { d.alignments[0].floor = 'f7'; }, '/alignments/0/floor', 'unknown floor "f7"'],
   ['duplicate alignment', (d) => { d.alignments.push(structuredClone(d.alignments[1])); }, '/alignments/4', 'duplicate alignment for robot "robot-1" on floor "f2" (see /alignments/1)'],
+  ['unknown time zone', (d) => { d.building.timezone = 'Mars/Olympus'; }, '/building/timezone', 'unknown time zone "Mars/Olympus"'],
+  ['floors out of order', (d) => { d.floors[2].elevation_m = 1; }, '/floors/2/elevation_m', 'floors must be listed lowest first'],
+  ['portal floors out of order', (d) => { portal(d, 'lift-a').floors = ['f2', 'f1']; }, '/portals/2/floors/1', 'portal floors must be listed lowest first'],
+  ['two places on a floor with one name', (d) => { place(d, 'f2-kitchen').name = 'office 3'; }, '/places/7/name', 'name "office 3" is already used by place "f2-office-3"'],
+  ['alias equal to another place name', (d) => { place(d, 'f2-reception').aliases = ['Office  3']; }, '/places/5/name', 'name "Office 3" is already used by place "f2-reception"'],
+  ['two floors with one name', (d) => { d.floors[2].aliases = ['floor 2']; }, '/floors/2/aliases/0', 'name "floor 2" is already used by floor "f2"'],
+  ['two portals with one name', (d) => { portal(d, 'stairs-east').name = 'Lift A'; }, '/portals/3/name', 'name "Lift A" is already used by portal "lift-a"'],
+  ['no_go on a point place', (d) => { rule(d, 'no-go-server-room').places = ['f2-reception']; }, '/rules/0/places/0', 'no_go needs an area: place "f2-reception" has a point'],
+  ['private on a point place', (d) => { rule(d, 'private-office-3').places = ['f2-reception']; }, '/rules/1/places/0', 'private needs an area: place "f2-reception" has a point'],
+  ['hours that start and end at once', (d) => { rule(d, 'kitchen-closed').hours[0].to = '19:00'; }, '/rules/2/hours/0', 'from and to are the same'],
   ['zero scale', (d) => { d.alignments[0].transform.scale = 0; }, '/alignments/0/transform/scale', 'must be > 0'],
 ];
 
@@ -67,11 +77,16 @@ test('same robot may have two maps on one floor', () => {
   assert.equal(validate(doc).valid, true);
 });
 
-test('warns on a portal robot with no alignment and a no_go point place', () => {
+test('the same place name on two floors is allowed', () => {
+  const doc = tower();
+  place(doc, 'f1-entrance').name = 'Lobby';
+  assert.equal(validate(doc).valid, true);
+});
+
+test('warns on a portal robot with no alignment', () => {
   const doc = tower();
   portal(doc, 'f2-office-3-door').robots = ['robot-9'];
-  rule(doc, 'no-go-server-room').places = ['f2-reception'];
   const result = validate(doc);
   assert.equal(result.valid, true);
-  assert.deepEqual(result.warnings.map((w) => w.path), ['/portals/1/robots/0', '/rules/0/places/0']);
+  assert.deepEqual(result.warnings, [{ path: '/portals/1/robots/0', message: 'robot "robot-9" has no alignment in this file' }]);
 });

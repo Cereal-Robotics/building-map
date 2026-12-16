@@ -60,7 +60,7 @@
         4,
         -10
       ],
-      "robots": "all"
+      "robots": []
     },
     {
       "id": "lift-a",
@@ -74,7 +74,7 @@
         15,
         -5
       ],
-      "robots": "all"
+      "robots": []
     }
   ],
   "rules": [],

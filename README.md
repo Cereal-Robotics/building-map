@@ -54,9 +54,9 @@ The schema is [schema/building-map-0.1.schema.json](schema/building-map-0.1.sche
 | `format` | Always `"building-map/0.1"`. |
 | `building` | `id`, `name`, and `timezone` (an IANA name, needed when a rule has hours). |
 | `floors` | `id`, `name`, `aliases`, `elevation_m`. Listed lowest first. |
-| `places` | `id`, `floor`, `name`, `aliases`, `kind` (room, area, corridor, lobby, stop, charger, dock, other), and either a `point` or a `polygon`. |
+| `places` | `id`, `floor`, `name`, `aliases`, `kind` (room, area, corridor, lobby, stop, charger, dock, other), and either a `point` or a `polygon`. A name or alias is used once among the places on a floor. |
 | `portals` | `id`, `kind` (door, elevator, stairs), `name`, `floors`, `point`, and `robots`: `"all"`, a list of robot ids, or `[]` for none. |
-| `rules` | `id`, `kind`, `places`. `no_go`: robots must not enter. `private`: robots may enter, cameras and recording stay off. `closed`: robots must not enter during `hours`. |
+| `rules` | `id`, `kind`, `places`. `no_go`: robots must not enter. `private`: robots may enter, cameras and recording stay off. Both need places with a polygon. `closed`: robots must not enter during `hours`. |
 | `alignments` | `robot`, `floor`, optional `map`, and `transform`: `x`, `y`, `yaw_rad`, `scale`. |
 
 **Coordinates.** Meters, in one building frame shared by every floor: x to the right, y up, angles in radians counterclockwise from +x. Points are `[x, y]`; polygons are lists of points, at least 3, not closed by repeating the first point.
@@ -77,14 +77,14 @@ building-map adds only what robots from different makers need from the building:
 
 ## Validate a file
 
-Needs Node 20 or later.
+Needs Node 20.10 or later.
 
 ```sh
 npm install
 npx building-map validate examples/example-tower.json
 ```
 
-The validator checks the schema, then the references between parts of the file: every place, portal and alignment points at a real floor, every rule points at real places, ids are unique, and rules with hours have a building time zone. Errors and warnings name the JSON Pointer path of the problem. The exit code is 0 when every file is valid and 1 otherwise.
+The validator checks the schema, then the references between parts of the file: every place, portal and alignment points at a real floor, every rule points at real places, ids are unique, names and aliases are not reused (among floors, among portals, and among the places on one floor), `no_go` and `private` rules cover polygons, floors are listed lowest first, and rules with hours have a known building time zone. It warns when a portal lists a robot that has no alignment in the file. Errors and warnings name the JSON Pointer path of the problem. The exit code is 0 when every file is valid and 1 otherwise.
 
 From code:
 
@@ -100,9 +100,9 @@ const { valid, errors, warnings } = validate(JSON.parse(text));
 npx building-map from-rmf file.building.yaml > out.json
 ```
 
-It maps levels to floors, named vertices to places (as points; vertices marked `is_charger` become chargers), doors to door portals and lifts to elevator portals. Both `cartesian_meters` files and legacy `reference_image` files are read; for the latter, each level's scale comes from its measurements and y is flipped to point up. Converted portals allow `"all"` robots, since Open-RMF does not say which robots may use them; review that, then add rules and alignments by hand. The result is validated before it is printed.
+It maps levels to floors, named vertices to places (as points; vertices marked `is_charger` become chargers), doors to door portals and lifts to elevator portals. Both `cartesian_meters` files and legacy `reference_image` files are read; for the latter, each level's scale comes from its measurements and y is flipped to point up. Open-RMF does not say which robots may use a door or lift, so converted portals start with `"robots": []` (none) and the converter says so; list the robots that may use each one, then add rules and alignments by hand. A lift becomes a portal only on the levels where it has doors. When two vertices on one level share a name, the first is kept and the converter warns. The result is validated before it is printed.
 
-Limits in v0.1: level alignment by fiducials is not applied, so levels are assumed to share one frame; `web_mercator` files are not supported; and the YAML reader handles what the traffic editor writes (block and flow maps and lists, quoted strings, comments) but not anchors, tags or multi-line strings.
+Limits in v0.1: levels must already share one frame. Fiducial alignment is not applied, and a file whose levels have matching fiducials more than 0.25 m apart is refused rather than converted wrong; `web_mercator` files are not supported; and the YAML reader handles what the traffic editor writes (block and flow maps and lists, quoted strings, comments) but not anchors, tags or multi-line strings.
 
 ## Develop
 

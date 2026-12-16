@@ -61,17 +61,46 @@ function crossCheck(doc) {
     });
   }
 
-  const floors = new Set(doc.floors.map((f) => f.id));
+  const floors = new Map(doc.floors.map((f, i) => [f.id, i]));
   const places = new Map(doc.places.map((p) => [p.id, p]));
   const aligned = new Set(doc.alignments.map((a) => a.robot));
 
+  if (doc.building.timezone && !knownTimeZone(doc.building.timezone)) {
+    err('/building/timezone', `unknown time zone "${doc.building.timezone}"`);
+  }
+
+  // A name or alias points at one thing: unique among floors, among portals,
+  // and among the places on one floor.
+  const names = new Map();
+  const claimNames = (scope, item, path, what) => {
+    [item.name, ...(item.aliases ?? [])].forEach((text, k) => {
+      const key = `${scope}\n${text.trim().toLowerCase().replace(/\s+/g, ' ')}`;
+      const at = k === 0 ? `${path}/name` : `${path}/aliases/${k - 1}`;
+      if (names.has(key)) err(at, `name "${text}" is already used by ${names.get(key)}`);
+      else names.set(key, what);
+    });
+  };
+
+  let lowest = -Infinity;
+  doc.floors.forEach((f, i) => {
+    claimNames('floor', f, `/floors/${i}`, `floor "${f.id}"`);
+    if (typeof f.elevation_m !== 'number') return;
+    if (f.elevation_m < lowest) err(`/floors/${i}/elevation_m`, 'floors must be listed lowest first');
+    lowest = f.elevation_m;
+  });
+
   doc.places.forEach((p, i) => {
     if (!floors.has(p.floor)) err(`/places/${i}/floor`, `unknown floor "${p.floor}"`);
+    claimNames(`place:${p.floor}`, p, `/places/${i}`, `place "${p.id}"`);
   });
 
   doc.portals.forEach((p, i) => {
+    claimNames('portal', p, `/portals/${i}`, `portal "${p.id}"`);
     p.floors.forEach((f, j) => {
       if (!floors.has(f)) err(`/portals/${i}/floors/${j}`, `unknown floor "${f}"`);
+      else if (j > 0 && floors.get(f) < floors.get(p.floors[j - 1])) {
+        err(`/portals/${i}/floors/${j}`, 'portal floors must be listed lowest first');
+      }
     });
     if (Array.isArray(p.robots)) {
       p.robots.forEach((r, j) => {
@@ -86,13 +115,17 @@ function crossCheck(doc) {
     r.places.forEach((id, j) => {
       const place = places.get(id);
       if (!place) err(`/rules/${i}/places/${j}`, `unknown place "${id}"`);
-      else if (r.kind === 'no_go' && !place.polygon) {
-        warnings.push({ path: `/rules/${i}/places/${j}`, message: `no_go place "${id}" has a point, not a polygon` });
+      // A point has no area to keep robots or cameras out of.
+      else if ((r.kind === 'no_go' || r.kind === 'private') && !place.polygon) {
+        err(`/rules/${i}/places/${j}`, `${r.kind} needs an area: place "${id}" has a point, not a polygon`);
       }
     });
     if (r.hours && !doc.building.timezone) {
       err(`/rules/${i}/hours`, 'rules with hours need building.timezone');
     }
+    (r.hours ?? []).forEach((h, k) => {
+      if (h.from === h.to) err(`/rules/${i}/hours/${k}`, 'from and to are the same; use "00:00" to "24:00" for a whole day');
+    });
   });
 
   const pairs = new Map();
@@ -105,4 +138,13 @@ function crossCheck(doc) {
   });
 
   return { errors, warnings };
+}
+
+function knownTimeZone(timeZone) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
 }

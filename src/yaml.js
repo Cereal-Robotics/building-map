@@ -143,8 +143,10 @@ function flowClosed(text) {
     if (quote) {
       if (quote === '"' && c === '\\') i++;
       else if (c === quote) quote = null;
-    } else if (c === '"' || c === "'") quote = c;
-    else if (c === '[' || c === '{') depth++;
+    } else if ((c === '"' || c === "'") && (i === 0 || /[\s[{,:]/.test(text[i - 1]))) {
+      // Quotes only open at the start of a token; "Kid's room" is plain text.
+      quote = c;
+    } else if (c === '[' || c === '{') depth++;
     else if (c === ']' || c === '}') depth--;
   }
   return depth <= 0;

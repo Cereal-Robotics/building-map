@@ -43,13 +43,21 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
     if (typeof level.elevation === 'number') floor.elevation_m = level.elevation;
     doc.floors.push(floor);
   }
+  checkOneFrame(levels, floorOf, src.reference_level_name, warnings);
 
   for (const { levelName, level } of levels) {
     const { id: floor, toMeters } = floorOf.get(levelName);
     const vertices = (level.vertices ?? []).map(readVertex);
 
+    const names = new Set();
     for (const v of vertices) {
       if (!v.name) continue;
+      const key = v.name.toLowerCase().replace(/\s+/g, ' ');
+      if (names.has(key)) {
+        warnings.push(`level "${levelName}" has two places named "${v.name}"; kept the first`);
+        continue;
+      }
+      names.add(key);
       doc.places.push({
         id: uniq(`${floor}-${v.name}`, `${floor}-place`),
         floor,
@@ -69,7 +77,7 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
         name: doorName,
         floors: [floor],
         point: toMeters([(a.x + b.x) / 2, (a.y + b.y) / 2]),
-        robots: 'all',
+        robots: [],
       });
     });
   }
@@ -78,9 +86,10 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
     const lift = liftOrNull ?? {};
     const served = Object.keys(lift.level_doors ?? {});
     for (const l of served) if (!floorOf.has(l)) throw new Error(`lift "${liftName}" serves unknown level "${l}"`);
-    const floors = levels.filter((l) => served.length === 0 || served.includes(l.levelName));
+    // Open-RMF lifts stop only where they have level_doors.
+    const floors = levels.filter((l) => served.includes(l.levelName));
     if (floors.length < 2) {
-      warnings.push(`lift "${liftName}" serves fewer than 2 levels; skipped`);
+      warnings.push(`lift "${liftName}" has doors on fewer than 2 levels; skipped`);
       continue;
     }
     const ref = floorOf.get(lift.reference_floor_name) ?? floorOf.get(floors[0].levelName);
@@ -91,10 +100,15 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
       floors: floors.map((l) => floorOf.get(l.levelName).id),
     };
     if (typeof lift.x === 'number' && typeof lift.y === 'number') portal.point = ref.toMeters([lift.x, lift.y]);
-    portal.robots = 'all';
+    portal.robots = [];
     doc.portals.push(portal);
   }
 
+  // Open-RMF does not say which robots may use a door or lift, so none may
+  // until a person lists them.
+  if (doc.portals.length > 0) {
+    warnings.push(`${doc.portals.length} portals have robots: [] (no robot may use them); list the robots that may`);
+  }
   return { doc, warnings };
 }
 
@@ -116,6 +130,39 @@ function readVertex(v) {
   const rest = typeof v[2] === 'number' ? v.slice(3) : v.slice(2);
   const name = rest[0] == null ? '' : String(rest[0]).trim();
   return { x: v[0], y: v[1], name, params: rest[1] };
+}
+
+// building-map 0.1 has one frame for every floor. Open-RMF can instead line
+// levels up with fiducials; refuse files whose levels are offset that way
+// rather than put places in the wrong spot.
+function checkOneFrame(levels, floorOf, refName, warnings) {
+  const fiducials = ({ levelName, level }) =>
+    new Map(
+      (level.fiducials ?? [])
+        .filter((f) => Array.isArray(f) && typeof f[0] === 'number' && typeof f[1] === 'number' && f[2])
+        .map((f) => [String(f[2]), floorOf.get(levelName).toMeters([f[0], f[1]])]),
+    );
+  const ref = levels.find((l) => l.levelName === refName) ?? levels[0];
+  const refFiducials = fiducials(ref);
+  for (const l of levels) {
+    if (l === ref) continue;
+    const own = fiducials(l);
+    let shared = 0;
+    for (const [name, [x, y]] of own) {
+      const q = refFiducials.get(name);
+      if (!q) continue;
+      shared++;
+      const d = Math.hypot(x - q[0], y - q[1]);
+      if (d > 0.25) {
+        throw new Error(
+          `levels "${l.levelName}" and "${ref.levelName}" are not in one frame (fiducial "${name}" is ${d.toFixed(2)} m apart); align them first`,
+        );
+      }
+    }
+    if (own.size > 0 && shared === 0) {
+      warnings.push(`level "${l.levelName}" has fiducials but none match level "${ref.levelName}"; check it lines up`);
+    }
+  }
 }
 
 // cartesian_meters: already meters, y up. reference_image: pixels with y down,
@@ -144,6 +191,6 @@ function slug(text) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+/, '')
-    .slice(0, 60)
+    .slice(0, 48)
     .replace(/-+$/, '');
 }

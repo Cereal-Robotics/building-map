@@ -8,7 +8,7 @@ import { read, readJson } from './helpers.js';
 
 test('converts the fixture to the expected building map', () => {
   const { doc, warnings } = fromRmf(read('test/fixtures/example-office.building.yaml'));
-  assert.deepEqual(warnings, []);
+  assert.deepEqual(warnings, ['2 portals have robots: [] (no robot may use them); list the robots that may']);
   assert.deepEqual(doc, readJson('test/fixtures/example-office.expected.json'));
 });
 
@@ -34,10 +34,12 @@ levels:
       - [1, 2, {name: [1, ''], type: [1, hinged]}]
 `;
 
-test('cartesian_meters keeps coordinates, keeps y, makes ids unique, names unnamed doors', () => {
-  const { doc } = fromRmf(METERS);
-  assert.deepEqual(doc.places.map((p) => [p.id, p.point]), [['ground-desk', [1.25, 2.5]], ['ground-desk-2', [7.5, -1]]]);
-  assert.deepEqual(doc.portals, [{ id: 'ground-door-1', kind: 'door', name: 'ground door 1', floors: ['ground'], point: [4, 4], robots: 'all' }]);
+test('cartesian_meters keeps coordinates, keeps y, drops a repeated name, names unnamed doors, allows no robot', () => {
+  const { doc, warnings } = fromRmf(METERS);
+  assert.deepEqual(doc.places.map((p) => [p.id, p.point]), [['ground-desk', [1.25, 2.5]]]);
+  assert.deepEqual(doc.portals, [{ id: 'ground-door-1', kind: 'door', name: 'ground door 1', floors: ['ground'], point: [4, 4], robots: [] }]);
+  assert.match(warnings[0], /two places named "desk"; kept the first/);
+  assert.match(warnings[1], /1 portals have robots: \[\]/);
   assert.equal(validate(doc).valid, true);
 });
 
@@ -47,10 +49,36 @@ test('rejects what it cannot convert', () => {
   assert.throws(() => fromRmf('levels:\n  a:\n    vertices:\n      - [0, 0, 0, a]\n'), /no measurements/);
 });
 
-test('lift serving one level is skipped with a warning', () => {
-  const { doc, warnings } = fromRmf(`${METERS}lifts:\n  Lift B:\n    level_doors:\n      ground: [d]\n`);
-  assert.equal(doc.portals.length, 1);
-  assert.deepEqual(warnings, ['lift "Lift B" serves fewer than 2 levels; skipped']);
+const TWO = (fiducialsUp, lift) => `
+coordinate_system: cartesian_meters
+levels:
+  a:
+    elevation: 0
+    fiducials: [[10, 10, F1], [20, 10, F2]]
+  b:
+    elevation: 4
+    fiducials: ${fiducialsUp}
+lifts:
+  L:
+    x: 1
+    y: 2
+${lift}
+`;
+
+test('a lift becomes a portal only on levels where it has doors', () => {
+  const both = fromRmf(TWO('[]', '    level_doors: {a: [d], b: [d]}'));
+  assert.deepEqual(both.doc.portals.map((p) => [p.id, p.floors, p.point, p.robots]), [['l', ['a', 'b'], [1, 2], []]]);
+  for (const lift of ['    level_doors: {a: [d]}', '    level_doors: {}', '    depth: 2']) {
+    const { doc, warnings } = fromRmf(TWO('[]', lift));
+    assert.deepEqual(doc.portals, []);
+    assert.deepEqual(warnings, ['lift "L" has doors on fewer than 2 levels; skipped']);
+  }
+});
+
+test('levels offset by fiducials are refused, aligned ones convert', () => {
+  assert.throws(() => fromRmf(TWO('[[510, 510, F1]]', '')), /levels "b" and "a" are not in one frame \(fiducial "F1" is 707\.11 m apart\)/);
+  assert.ok(!fromRmf(TWO('[[10.1, 10, F1], [20, 10, F2]]', '')).warnings.some((w) => /fiducial/.test(w)));
+  assert.match(fromRmf(TWO('[[0, 0, F9]]', '')).warnings[0], /level "b" has fiducials but none match level "a"/);
 });
 
 test('yaml reader: the subset traffic editor writes', () => {
@@ -58,6 +86,7 @@ test('yaml reader: the subset traffic editor writes', () => {
     parseYaml(`# c\na: 1 # c\nb:\n- x\n- 'it''s'\nc: {k: [1, 2.5, -3e2, true, null, "q # not comment"], ' s': ~}\nd:\n  - e: 1\n    f: [a,\n      b]\n  - - 1\n`),
     { a: 1, b: ['x', "it's"], c: { k: [1, 2.5, -300, true, null, 'q # not comment'], ' s': null }, d: [{ e: 1, f: ['a', 'b'] }, [1]] },
   );
+  assert.deepEqual(parseYaml("- [1, 2, 0, Kid's room]\n- [3, 4, 0, x]\n"), [[1, 2, 0, "Kid's room"], [3, 4, 0, 'x']]);
   const proto = parseYaml('__proto__: {polluted: 1}\n');
   assert.equal({}.polluted, undefined);
   assert.deepEqual(Object.keys(proto), ['__proto__']);
