@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { nameKey } from './names.js';
+import { nameKey, isBlank } from './names.js';
 
 export const schema = JSON.parse(
   readFileSync(new URL('../schema/building-map-0.1.schema.json', import.meta.url), 'utf8'),
@@ -67,6 +67,7 @@ function crossCheck(doc) {
   const places = new Map(doc.places.map((p) => [p.id, p]));
   const aligned = new Set(doc.alignments.map((a) => a.robot));
 
+  if (isBlank(doc.building.name)) err('/building/name', 'must not be blank');
   if (doc.building.timezone && !knownTimeZone(doc.building.timezone)) {
     err('/building/timezone', `unknown time zone "${doc.building.timezone}"`);
   }
@@ -78,7 +79,8 @@ function crossCheck(doc) {
     [item.name, ...(item.aliases ?? [])].forEach((text, k) => {
       const key = `${scope}\n${nameKey(text)}`;
       const at = k === 0 ? `${path}/name` : `${path}/aliases/${k - 1}`;
-      if (names.has(key)) err(at, `name "${text}" is already used by ${names.get(key)}`);
+      if (isBlank(text)) err(at, 'must not be blank');
+      else if (names.has(key)) err(at, `name "${text}" is already used by ${names.get(key)}`);
       else names.set(key, what);
     });
   };
@@ -148,11 +150,16 @@ function crossCheck(doc) {
 
 // Smallest area, in square meters, a polygon must enclose.
 const MIN_AREA_M2 = 1e-6;
+const MAX_COORD_M = 1e100;
 
 // A polygon must be a simple ring: each corner listed once, edges that meet
 // only at shared corners, and an area inside. Returns why not, or null.
 function polygonProblem(points) {
   const n = points.length;
+  // Larger values overflow the products below to Infinity.
+  if (points.some(([x, y]) => Math.abs(x) > MAX_COORD_M || Math.abs(y) > MAX_COORD_M)) {
+    return `polygon coordinates are too large to check (over ${MAX_COORD_M} m)`;
+  }
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       if (points[i][0] === points[j][0] && points[i][1] === points[j][1]) {

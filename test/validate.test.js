@@ -72,6 +72,15 @@ const FAILS = [
   ['place names that differ only in Unicode spelling', (d) => { place(d, 'f2-lobby').name = 'Caf\u00e9'; place(d, 'f2-kitchen').name = 'Cafe\u0301'; }, '/places/7/name', 'name "Cafe\u0301" is already used by place "f2-lobby"'],
   ['floor alias equal to another floor name in another Unicode spelling', (d) => { d.floors[0].name = 'Rez-de-chauss\u00e9e'; d.floors[1].aliases = ['rez-de-chausse\u0301e']; }, '/floors/1/aliases/0', 'name "rez-de-chausse\u0301e" is already used by floor "f1"'],
   ['portal names that differ only in Unicode spelling', (d) => { portal(d, 'lift-a').name = '\u00c5 lift'; portal(d, 'stairs-east').name = 'A\u030a lift'; }, '/portals/3/name', 'name "A\u030a lift" is already used by portal "lift-a"'],
+  ['place names that differ only by a zero-width space', (d) => { place(d, 'f2-lobby').name = 'Lobby'; place(d, 'f2-kitchen').name = 'Lob\u200Bby'; }, '/places/7/name', 'name "Lob\u200Bby" is already used by place "f2-lobby"'],
+  ['place names that differ only by fullwidth letters', (d) => { place(d, 'f2-lobby').name = 'Lobby'; place(d, 'f2-kitchen').name = '\uFF2C\uFF4F\uFF42\uFF42\uFF59'; }, '/places/7/name', 'name "\uFF2C\uFF4F\uFF42\uFF42\uFF59" is already used by place "f2-lobby"'],
+  ['place names that differ only by full case folding', (d) => { place(d, 'f2-lobby').name = 'Stra\u00dfe'; place(d, 'f2-kitchen').name = 'STRASSE'; }, '/places/7/name', 'name "STRASSE" is already used by place "f2-lobby"'],
+  ['place name of only a zero-width space', (d) => { place(d, 'f2-lobby').name = '\u200B'; }, '/places/3/name', 'must not be blank'],
+  ['alias of only a Hangul filler', (d) => { place(d, 'f2-lobby').aliases = ['\u3164']; }, '/places/3/aliases/0', 'must not be blank'],
+  ['floor name of only invisible characters', (d) => { d.floors[1].name = '\u200B\u2060'; }, '/floors/1/name', 'must not be blank'],
+  ['portal alias of only a zero-width space', (d) => { portal(d, 'lift-a').aliases = ['\u200B']; }, '/portals/2/aliases/0', 'must not be blank'],
+  ['building name of only a zero-width space', (d) => { d.building.name = '\u200B'; }, '/building/name', 'must not be blank'],
+  ['polygon too large to check', (d) => { place(d, 'f2-lobby').polygon = [[0, 0], [1e200, 1e200], [2e200, 2e200]]; }, '/places/3/polygon', 'polygon coordinates are too large to check'],
   ['zero scale', (d) => { d.alignments[0].transform.scale = 0; }, '/alignments/0/transform/scale', 'must be > 0'],
 ];
 

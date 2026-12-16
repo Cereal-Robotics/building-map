@@ -3,6 +3,14 @@
 // quoted scalars (with YAML's double-quoted escapes), and comments. Anchors, aliases, tags, multi-line strings and
 // multiple documents are not supported and raise a clear error.
 
+// JavaScript lists integer-like keys ("1", "2") first, whatever order the file
+// has them in. Each map the reader returns also holds its keys in file order
+// under this symbol (not enumerable, so the map looks and compares as usual).
+export const KEYS = Symbol('yaml keys in file order');
+
+// [key, value] pairs of a parsed map, in file order.
+export const entriesInOrder = (map) => (map[KEYS] ?? Object.keys(map)).map((k) => [k, map[k]]);
+
 export function parseYaml(text) {
   const lines = toLines(text);
   const state = { lines, pos: 0 };
@@ -87,6 +95,8 @@ function parseSeq(state, indent) {
 
 function parseMap(state, indent) {
   const out = {};
+  const keys = [];
+  Object.defineProperty(out, KEYS, { value: keys });
   for (let line = state.lines[state.pos]; line && line.indent === indent && !isDash(line.text); line = state.lines[state.pos]) {
     const kv = splitKey(line.text, line);
     if (!kv) fail(line, 'expected "key: value"');
@@ -101,6 +111,7 @@ function parseMap(state, indent) {
       else if (next && next.indent === indent && isDash(next.text)) value = parseSeq(state, indent);
     }
     Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
+    keys.push(key);
   }
   return out;
 }
@@ -194,6 +205,8 @@ class Flow {
 
   map() {
     const out = {};
+    const keys = [];
+    Object.defineProperty(out, KEYS, { value: keys });
     this.i++;
     for (;;) {
       this.ws();
@@ -209,6 +222,7 @@ class Flow {
       }
       if (Object.hasOwn(out, key)) fail(this.line, `duplicate key "${key}"`);
       Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
+      keys.push(key);
       this.ws();
       if (this.s[this.i] === ',') this.i++;
       else if (this.s[this.i] !== '}') fail(this.line, 'expected "," or "}"');

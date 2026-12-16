@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fromRmf } from '../src/rmf.js';
-import { parseYaml } from '../src/yaml.js';
+import { parseYaml, entriesInOrder } from '../src/yaml.js';
 import { validate } from '../src/validate.js';
 import { toBuilding, toRobot } from '../src/transform.js';
 import { read, readJson } from './helpers.js';
@@ -76,10 +76,23 @@ test('names that would share an id, or give none, are refused in any order', () 
   assert.throws(() => fromRmf(ONE('[[0, 0, 0, a], [1, 0, 0, b]]', '[[0, 1, {name: [1, Ground]}]]')), /door "Ground" and level "ground" would both get id "ground"/);
   const liftNamedLikeALevel = 'coordinate_system: cartesian_meters\nlevels: {a: {elevation: 0}, b: {elevation: 4}}\nlifts: {A: {doors: {d: {}}, level_doors: {a: [d], b: [d]}}}\n';
   assert.throws(() => fromRmf(liftNamedLikeALevel), /lift "A" and level "a" would both get id "a"/);
-  assert.throws(() => fromRmf('coordinate_system: cartesian_meters\nlevels:\n  "***": {}\n'), /level "\*\*\*" has no letters or digits to make an id from; rename it/);
+  assert.throws(() => fromRmf('coordinate_system: cartesian_meters\nlevels:\n  "***": {}\n'), /level "\*\*\*" has no Latin letters or digits to make an id from; rename it/);
   assert.throws(() => fromRmf(ONE('[[0, 0, 0, Desk], [1, 0, 0, desk]]')), /level "ground" has two places named "desk"; rename one/);
   assert.throws(() => fromRmf(ONE('[[0, 0, 0, "Caf\\xE9"], [1, 0, 0, "Cafe\\u0301"]]')), /level "ground" has two places named "Cafe\u0301"; rename one/);
   assert.throws(() => fromRmf(ONE('[[0, 0, 0, a], [1, 0, 0, b]]', '[[0, 1, {name: [1, ""]}]]')), /level "ground" door 1 has no name; name it in the traffic editor/);
+  assert.throws(() => fromRmf(ONE('[[0, 0, 0, a], [1, 0, 0, b]]', '[[0, 1, {name: [1, "\\u200B"]}]]')), /level "ground" door 1 has no name/);
+  // A name only in another script says why, instead of clashing with the floor id.
+  assert.throws(() => fromRmf(ONE('[[0, 0, 0, "\\u5927\\u5802"]]')), /place "\u5927\u5802" on level "ground" has no Latin letters or digits/);
+  assert.throws(() => fromRmf(ONE('[[0, 0, 0, Lobby], [1, 0, 0, "\\uFF2C\\uFF4F\\uFF42\\uFF42\\uFF59"]]')), /level "ground" has two places named "\uFF2C\uFF4F\uFF42\uFF42\uFF59"; rename one/);
+  // A vertex named only with invisible characters is an unnamed vertex.
+  assert.deepEqual(fromRmf(ONE('[[0, 0, 0, "\\u200B"], [1, 0, 0, a]]')).doc.places.map((p) => p.id), ['ground-a']);
+});
+
+test('a blank building name falls back to the file name', () => {
+  for (const name of ['""', '"  "', '"\\u200B"']) {
+    const { doc } = fromRmf(`coordinate_system: cartesian_meters\nname: ${name}\nlevels: {a: {}}\n`, { fallbackName: 'example-office' });
+    assert.deepEqual(doc.building, { id: 'example-office', name: 'example-office' }, name);
+  }
 });
 
 test('rejects what it cannot convert', () => {
@@ -181,6 +194,37 @@ test('a lift position is read on the building reference level unless the lift na
   assert.deepEqual(at('reference_level_name: low', '    reference_floor_name: top'), [10, 0]);
   assert.throws(() => fromRmf(SCALES('reference_level_name: roof', '')), /reference_level_name "roof" is not a level in the file/);
   assert.throws(() => fromRmf(SCALES('', '    reference_floor_name: roof')), /lift "L": reference_floor_name "roof" is not a level in the file/);
+});
+
+test('levels keep file order when their names look like numbers', () => {
+  // "2" is declared first, so it is the reference level, though JavaScript lists "1" first.
+  const yaml = (head) => `
+coordinate_system: reference_image
+${head}
+levels:
+  "2":
+    elevation: 0
+    measurements: [[0, 1, {distance: [3, 10]}]]
+    vertices: [[0, 0, 0, ""], [100, 0, 0, ""]]
+  "1":
+    elevation: 0
+    measurements: [[0, 1, {distance: [3, 5]}]]
+    vertices: [[0, 0, 0, ""], [100, 0, 0, ""]]
+lifts:
+  L:
+    x: 100
+    y: 0
+    doors: {d: {width: 1}}
+    level_doors: {"1": [d], "2": [d]}
+`;
+  const { doc } = fromRmf(yaml(''));
+  assert.deepEqual(doc.portals[0].point, [10, 0]);
+  // Equal elevations keep file order too.
+  assert.deepEqual(doc.floors.map((f) => f.id), ['2', '1']);
+  assert.deepEqual(fromRmf(yaml('reference_level_name: "1"')).doc.portals[0].point, [5, 0]);
+  assert.deepEqual(entriesInOrder(parseYaml('b: 1\n"2": 2\na: 3\n"1": 4\n')), [['b', 1], ['2', 2], ['a', 3], ['1', 4]]);
+  assert.deepEqual(entriesInOrder(parseYaml('{b: 1, "2": 2, "1": 3}\n')), [['b', 1], ['2', 2], ['1', 3]]);
+  assert.throws(() => fromRmf('coordinate_system: cartesian_meters\nlevels: {a: {}}\nlifts: [x]\n'), /"lifts" is not a map/);
 });
 
 test('yaml reader: the subset traffic editor writes', () => {

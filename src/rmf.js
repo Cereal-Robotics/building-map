@@ -3,8 +3,8 @@
 // portals, lifts -> elevator portals. Walls, lanes, floor polygons and crowd
 // settings stay in the Open-RMF file; they belong to navigation, not here.
 
-import { parseYaml } from './yaml.js';
-import { nameKey } from './names.js';
+import { parseYaml, entriesInOrder } from './yaml.js';
+import { nameKey, isBlank } from './names.js';
 
 export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
   const src = parseYaml(yamlText);
@@ -14,15 +14,16 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
   // file, so they stay put when the file is edited. Two things whose names
   // give one id, or a name that gives none, are refused: rename them.
   const owners = new Map();
-  const claimId = (text, what) => {
-    const id = slug(text);
-    if (!id) throw new Error(`${what} has no letters or digits to make an id from; rename it`);
+  const claimId = (text, what, prefix) => {
+    const own = slug(text);
+    if (!own) throw new Error(`${what} has no Latin letters or digits to make an id from; rename it`);
+    const id = prefix ? slug(`${prefix}-${own}`) : own;
     if (owners.has(id)) throw new Error(`${what} and ${owners.get(id)} would both get id "${id}"; rename one`);
     owners.set(id, what);
     return id;
   };
 
-  const name = String(src.name ?? fallbackName);
+  const name = src.name == null || isBlank(src.name) ? fallbackName : String(src.name);
   const doc = {
     format: 'building-map/0.1',
     building: { id: slug(name) || 'building', name },
@@ -34,7 +35,7 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
   };
 
   const coords = src.coordinate_system ?? 'reference_image';
-  const declared = Object.entries(src.levels).map(([levelName, level], order) => ({ levelName, level: level ?? {}, order }));
+  const declared = entriesInOrder(src.levels).map(([levelName, level], order) => ({ levelName, level: level ?? {}, order }));
   if (declared.length === 0) throw new Error('the file has no levels');
   // Open-RMF's reference level: the one named, else the first declared, before
   // any sorting. Lift positions without their own reference are on it.
@@ -59,13 +60,13 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
 
     const names = new Set();
     for (const v of vertices) {
-      if (!v.name) continue;
+      if (isBlank(v.name)) continue;
       const key = nameKey(v.name);
       // Keeping either one would depend on the order of the vertices.
       if (names.has(key)) throw new Error(`level "${levelName}" has two places named "${v.name}"; rename one`);
       names.add(key);
       doc.places.push({
-        id: claimId(`${floor}-${v.name}`, `place "${v.name}" on level "${levelName}"`),
+        id: claimId(v.name, `place "${v.name}" on level "${levelName}"`, floor),
         floor,
         name: v.name,
         kind: param(v.params, 'is_charger') === true ? 'charger' : 'stop',
@@ -78,7 +79,7 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
       if (!a || !b) throw new Error(`level "${levelName}" door ${i + 1} points at a missing vertex`);
       // A number from the door's place in the list would change when doors are added.
       const doorName = String(param(door[2], 'name') ?? '').trim();
-      if (!doorName) throw new Error(`level "${levelName}" door ${i + 1} has no name; name it in the traffic editor`);
+      if (isBlank(doorName)) throw new Error(`level "${levelName}" door ${i + 1} has no name; name it in the traffic editor`);
       doc.portals.push({
         id: claimId(doorName, `door "${doorName}"`),
         kind: 'door',
@@ -90,7 +91,8 @@ export function fromRmf(yamlText, { fallbackName = 'building' } = {}) {
     });
   }
 
-  for (const [liftName, liftOrNull] of Object.entries(src.lifts ?? {})) {
+  if (src.lifts != null && !isMap(src.lifts)) throw new Error('"lifts" is not a map');
+  for (const [liftName, liftOrNull] of entriesInOrder(src.lifts ?? {})) {
     const lift = liftOrNull ?? {};
     const served = servedLevels(liftName, lift, floorOf);
     const liftRef = lift.reference_floor_name == null ? refName : String(lift.reference_floor_name);
@@ -128,7 +130,7 @@ function servedLevels(liftName, lift, floorOf) {
   if (!isMap(levelDoors)) throw new Error(`lift "${liftName}": level_doors is not a map`);
   const declared = new Set(Object.keys(isMap(lift.doors) ? lift.doors : {}));
   const served = new Set();
-  for (const [l, doors] of Object.entries(levelDoors)) {
+  for (const [l, doors] of entriesInOrder(levelDoors)) {
     if (!floorOf.has(l)) throw new Error(`lift "${liftName}" serves unknown level "${l}"`);
     if (doors == null) continue;
     if (!Array.isArray(doors)) throw new Error(`lift "${liftName}": level_doors for level "${l}" is not a list`);
