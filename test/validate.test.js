@@ -48,9 +48,9 @@ const FAILS = [
   ['unknown time zone', (d) => { d.building.timezone = 'Mars/Olympus'; }, '/building/timezone', 'unknown time zone "Mars/Olympus"'],
   ['floors out of order', (d) => { d.floors[2].elevation_m = 1; }, '/floors/2/elevation_m', 'floors must be listed lowest first'],
   ['portal floors out of order', (d) => { portal(d, 'lift-a').floors = ['f2', 'f1']; }, '/portals/2/floors/1', 'portal floors must be listed lowest first'],
-  ['two places on a floor with one name', (d) => { place(d, 'f2-kitchen').name = 'office 3'; }, '/places/7/name', 'name "office 3" is already used by place "f2-office-3"'],
-  ['alias equal to another place name', (d) => { place(d, 'f2-reception').aliases = ['Office  3']; }, '/places/5/name', 'name "Office 3" is already used by place "f2-reception"'],
-  ['two floors with one name', (d) => { d.floors[2].aliases = ['floor 2']; }, '/floors/2/aliases/0', 'name "floor 2" is already used by floor "f2"'],
+  ['two places on a floor with one name', (d) => { place(d, 'f2-kitchen').name = 'Office 3'; }, '/places/7/name', 'name "Office 3" is already used by place "f2-office-3"'],
+  ['alias equal to another place name once trimmed', (d) => { place(d, 'f2-reception').aliases = [' Office 3\t']; }, '/places/5/name', 'name "Office 3" is already used by place "f2-reception"'],
+  ['two floors with one name', (d) => { d.floors[2].aliases = ['Floor 2']; }, '/floors/2/aliases/0', 'name "Floor 2" is already used by floor "f2"'],
   ['two portals with one name', (d) => { portal(d, 'stairs-east').name = 'Lift A'; }, '/portals/3/name', 'name "Lift A" is already used by portal "lift-a"'],
   ['no_go on a point place', (d) => { rule(d, 'no-go-server-room').places = ['f2-reception']; }, '/rules/0/places/0', 'no_go needs an area: place "f2-reception" has a point'],
   ['private on a point place', (d) => { rule(d, 'private-office-3').places = ['f2-reception']; }, '/rules/1/places/0', 'private needs an area: place "f2-reception" has a point'],
@@ -70,11 +70,8 @@ const FAILS = [
   ['blank portal name', (d) => { portal(d, 'lift-a').name = ' '; }, '/portals/2/name', 'must not be blank'],
   ['blank building name', (d) => { d.building.name = '\n'; }, '/building/name', 'must not be blank'],
   ['place names that differ only in Unicode spelling', (d) => { place(d, 'f2-lobby').name = 'Caf\u00e9'; place(d, 'f2-kitchen').name = 'Cafe\u0301'; }, '/places/7/name', 'name "Cafe\u0301" is already used by place "f2-lobby"'],
-  ['floor alias equal to another floor name in another Unicode spelling', (d) => { d.floors[0].name = 'Rez-de-chauss\u00e9e'; d.floors[1].aliases = ['rez-de-chausse\u0301e']; }, '/floors/1/aliases/0', 'name "rez-de-chausse\u0301e" is already used by floor "f1"'],
+  ['floor alias equal to another floor name in another Unicode spelling', (d) => { d.floors[0].name = 'Rez-de-chauss\u00e9e'; d.floors[1].aliases = ['Rez-de-chausse\u0301e']; }, '/floors/1/aliases/0', 'name "Rez-de-chausse\u0301e" is already used by floor "f1"'],
   ['portal names that differ only in Unicode spelling', (d) => { portal(d, 'lift-a').name = '\u00c5 lift'; portal(d, 'stairs-east').name = 'A\u030a lift'; }, '/portals/3/name', 'name "A\u030a lift" is already used by portal "lift-a"'],
-  ['place names that differ only by a zero-width space', (d) => { place(d, 'f2-lobby').name = 'Lobby'; place(d, 'f2-kitchen').name = 'Lob\u200Bby'; }, '/places/7/name', 'name "Lob\u200Bby" is already used by place "f2-lobby"'],
-  ['place names that differ only by fullwidth letters', (d) => { place(d, 'f2-lobby').name = 'Lobby'; place(d, 'f2-kitchen').name = '\uFF2C\uFF4F\uFF42\uFF42\uFF59'; }, '/places/7/name', 'name "\uFF2C\uFF4F\uFF42\uFF42\uFF59" is already used by place "f2-lobby"'],
-  ['place names that differ only by full case folding', (d) => { place(d, 'f2-lobby').name = 'Stra\u00dfe'; place(d, 'f2-kitchen').name = 'STRASSE'; }, '/places/7/name', 'name "STRASSE" is already used by place "f2-lobby"'],
   ['place name of only a zero-width space', (d) => { place(d, 'f2-lobby').name = '\u200B'; }, '/places/3/name', 'must not be blank'],
   ['alias of only a Hangul filler', (d) => { place(d, 'f2-lobby').aliases = ['\u3164']; }, '/places/3/aliases/0', 'must not be blank'],
   ['floor name of only invisible characters', (d) => { d.floors[1].name = '\u200B\u2060'; }, '/floors/1/name', 'must not be blank'],
@@ -127,6 +124,27 @@ test('same robot may have two maps on one floor', () => {
   const doc = tower();
   doc.alignments.push({ ...structuredClone(doc.alignments[1]), map: 'night-map' });
   assert.equal(validate(doc).valid, true);
+});
+
+test('names are compared as written: letter case and other spellings make different names', () => {
+  // [first name, second name]: each pair is two different names.
+  const PAIRS = [
+    ['Lobby', 'lobby'],
+    ['Stra\u00dfe', 'STRASSE'],
+    ['STRA\u1E9EE', 'Stra\u00dfe'],
+    ['K\u0131r', 'Kir'],
+    ['Lobby', '\uFF2C\uFF4F\uFF42\uFF42\uFF59'],
+  ];
+  for (const [a, b] of PAIRS) {
+    const doc = tower();
+    place(doc, 'f2-lobby').name = a;
+    place(doc, 'f2-kitchen').name = b;
+    doc.floors[1].aliases = [a];
+    doc.floors[2].aliases = [b];
+    portal(doc, 'lift-a').name = a;
+    portal(doc, 'stairs-east').name = b;
+    assert.deepEqual(validate(doc), { valid: true, errors: [], warnings: [] }, `${a} / ${b}`);
+  }
 });
 
 test('the same place name on two floors is allowed', () => {

@@ -54,7 +54,7 @@ The schema is [schema/building-map-0.1.schema.json](schema/building-map-0.1.sche
 | `format` | Always `"building-map/0.1"`. |
 | `building` | `id`, `name`, and `timezone` (an IANA name, needed when a rule has hours). |
 | `floors` | `id`, `name`, `aliases`, `elevation_m`. Listed lowest first. |
-| `places` | `id`, `floor`, `name`, `aliases`, `kind` (room, area, corridor, lobby, stop, charger, dock, other), and either a `point` or a `polygon`. A name or alias is used once among the places on a floor. |
+| `places` | `id`, `floor`, `name`, `aliases`, `kind` (room, area, corridor, lobby, stop, charger, dock, other), and either a `point` or a `polygon`. A name or alias is used once among the places on a floor, as written (after Unicode NFC normalization and trimming). |
 | `portals` | `id`, `kind` (door, elevator, stairs), `name`, `floors`, `point`, and `robots`: `"all"`, a list of robot ids, or `[]` for none. |
 | `rules` | `id`, `kind`, `places`. `no_go`: robots must not enter. `private`: robots may enter, cameras and recording stay off. Both need places with a polygon. `closed`: robots must not enter during `hours`. |
 | `alignments` | `robot`, `floor`, optional `map`, and `transform`: `x`, `y`, `yaw_rad`, `scale`. |
@@ -84,7 +84,7 @@ npm install
 npx building-map validate examples/example-tower.json
 ```
 
-The validator checks the schema, then the references between parts of the file: every place, portal and alignment points at a real floor, every rule points at real places, ids are unique, names and aliases are not blank and not reused (among floors, among portals, and among the places on one floor; compared ignoring letter case, runs of white space, invisible characters such as zero-width spaces, and different Unicode spellings of the same text, such as fullwidth letters), `no_go` and `private` rules cover polygons, every polygon is a simple ring with an area (each corner once, no edge crossing or touching another, corners not all in one line), floors are listed lowest first, and rules with hours have a known building time zone. It warns when a portal lists a robot that has no alignment in the file. Errors and warnings name the JSON Pointer path of the problem. The exit code is 0 when every file is valid and 1 otherwise.
+The validator checks the schema, then the references between parts of the file: every place, portal and alignment points at a real floor, every rule points at real places, ids are unique, names and aliases are not blank and not reused (among floors, among portals, and among the places on one floor; names must be unique as written, after Unicode NFC normalization and trimming white space at both ends, so "Lobby" and "lobby" are two different names), `no_go` and `private` rules cover polygons, every polygon is a simple ring with an area (each corner once, no edge crossing or touching another, corners not all in one line), floors are listed lowest first, and rules with hours have a known building time zone. It warns when a portal lists a robot that has no alignment in the file. Errors and warnings name the JSON Pointer path of the problem. The exit code is 0 when every file is valid and 1 otherwise.
 
 From code:
 

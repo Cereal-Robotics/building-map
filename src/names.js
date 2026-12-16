@@ -1,17 +1,11 @@
-// How two names or aliases compare. Compatibility forms (fullwidth letters),
-// invisible characters (zero-width spaces, fillers), letter case (including
-// "ss" for the sharp s) and runs of white space do not make two names
-// different. A name whose key is empty is blank.
+// How two names or aliases compare: exactly as written, after Unicode NFC
+// normalization (so two encodings of one accented letter are one name) and
+// trimming white space at both ends. Letter case and every other character
+// count, so "Lobby" and "lobby" are two different names.
+export const nameKey = (text) => String(text).normalize('NFC').trim();
+
+// A name is blank when it holds nothing but white space and invisible
+// characters such as zero-width spaces and fillers.
 const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
 
-export const nameKey = (text) =>
-  String(text)
-    .normalize('NFKC')
-    .replace(INVISIBLE, '')
-    .toUpperCase()
-    .toLowerCase()
-    .normalize('NFKC')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-export const isBlank = (text) => nameKey(text) === '';
+export const isBlank = (text) => String(text).replace(INVISIBLE, '').trim() === '';
