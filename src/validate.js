@@ -92,6 +92,10 @@ function crossCheck(doc) {
   doc.places.forEach((p, i) => {
     if (!floors.has(p.floor)) err(`/places/${i}/floor`, `unknown floor "${p.floor}"`);
     claimNames(`place:${p.floor}`, p, `/places/${i}`, `place "${p.id}"`);
+    if (p.polygon) {
+      const problem = polygonProblem(p.polygon);
+      if (problem) err(`/places/${i}/polygon`, problem);
+    }
   });
 
   doc.portals.forEach((p, i) => {
@@ -138,6 +142,66 @@ function crossCheck(doc) {
   });
 
   return { errors, warnings };
+}
+
+// Smallest area, in square meters, a polygon must enclose.
+const MIN_AREA_M2 = 1e-6;
+
+// A polygon must be a simple ring: each corner listed once, edges that meet
+// only at shared corners, and an area inside. Returns why not, or null.
+function polygonProblem(points) {
+  const n = points.length;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (points[i][0] === points[j][0] && points[i][1] === points[j][1]) {
+        return `corner ${j} repeats corner ${i}; list each corner once and do not repeat the first`;
+      }
+    }
+  }
+  if (points.every((q) => cross(points[0], points[1], q) === 0)) return 'polygon has no area: its corners are in one line';
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const [a, b, c, d] = [points[i], points[(i + 1) % n], points[j], points[(j + 1) % n]];
+      let bad;
+      if (j === i + 1) bad = foldsBack(a, b, d);
+      else if (i === 0 && j === n - 1) bad = foldsBack(b, a, c);
+      else bad = segmentsMeet(a, b, c, d);
+      if (bad) return `polygon outline crosses or touches itself (edges ${i} and ${j}); it must be a simple ring`;
+    }
+  }
+  let twice = 0;
+  for (let i = 0; i < n; i++) {
+    const [p, q] = [points[i], points[(i + 1) % n]];
+    twice += p[0] * q[1] - q[0] * p[1];
+  }
+  if (Math.abs(twice) / 2 < MIN_AREA_M2) return 'polygon has no area';
+  return null;
+}
+
+// > 0 when o -> a -> b turns left, < 0 right, 0 in one line.
+const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+const within = (p, q, r) =>
+  Math.min(p[0], q[0]) <= r[0] && r[0] <= Math.max(p[0], q[0]) && Math.min(p[1], q[1]) <= r[1] && r[1] <= Math.max(p[1], q[1]);
+
+// Edges a-shared and shared-c run back over each other.
+function foldsBack(a, shared, c) {
+  if (cross(shared, a, c) !== 0) return false;
+  return (a[0] - shared[0]) * (c[0] - shared[0]) + (a[1] - shared[1]) * (c[1] - shared[1]) > 0;
+}
+
+// Segments p1-p2 and q1-q2 share any point, touching included.
+function segmentsMeet(p1, p2, q1, q2) {
+  const d1 = cross(q1, q2, p1);
+  const d2 = cross(q1, q2, p2);
+  const d3 = cross(p1, p2, q1);
+  const d4 = cross(p1, p2, q2);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+  return (
+    (d1 === 0 && within(q1, q2, p1)) ||
+    (d2 === 0 && within(q1, q2, p2)) ||
+    (d3 === 0 && within(p1, p2, q1)) ||
+    (d4 === 0 && within(p1, p2, q2))
+  );
 }
 
 function knownTimeZone(timeZone) {

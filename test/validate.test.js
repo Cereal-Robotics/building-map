@@ -55,6 +55,15 @@ const FAILS = [
   ['no_go on a point place', (d) => { rule(d, 'no-go-server-room').places = ['f2-reception']; }, '/rules/0/places/0', 'no_go needs an area: place "f2-reception" has a point'],
   ['private on a point place', (d) => { rule(d, 'private-office-3').places = ['f2-reception']; }, '/rules/1/places/0', 'private needs an area: place "f2-reception" has a point'],
   ['hours that start and end at once', (d) => { rule(d, 'kitchen-closed').hours[0].to = '19:00'; }, '/rules/2/hours/0', 'from and to are the same'],
+  ...[['no_go', 'f2-server-room', 6], ['private', 'f2-office-3', 5]].flatMap(([kind, id, i]) => [
+    [`${kind} room with corners in one line`, (d) => { place(d, id).polygon = [[20, 10], [22, 10], [25, 10]]; }, `/places/${i}/polygon`, 'polygon has no area'],
+    [`${kind} room with a repeated corner`, (d) => { place(d, id).polygon = [[20, 10], [25, 10], [25, 10], [20, 15]]; }, `/places/${i}/polygon`, 'corner 2 repeats corner 1'],
+    [`${kind} room that repeats its first point`, (d) => { place(d, id).polygon = [[20, 10], [25, 10], [25, 15], [20, 10]]; }, `/places/${i}/polygon`, 'corner 3 repeats corner 0'],
+    [`${kind} room whose outline crosses itself`, (d) => { place(d, id).polygon = [[20, 10], [25, 15], [25, 10], [20, 15]]; }, `/places/${i}/polygon`, 'polygon outline crosses or touches itself (edges 0 and 2)'],
+    [`${kind} room whose outline folds back`, (d) => { place(d, id).polygon = [[20, 10], [25, 10], [22, 10], [22, 15]]; }, `/places/${i}/polygon`, 'polygon outline crosses or touches itself (edges 0 and 1)'],
+    [`${kind} room whose corner touches another edge`, (d) => { place(d, id).polygon = [[20, 10], [25, 10], [25, 15], [22, 10], [20, 15]]; }, `/places/${i}/polygon`, 'polygon outline crosses or touches itself'],
+    [`${kind} room with a sliver of no area`, (d) => { place(d, id).polygon = [[20, 10], [25, 10], [20, 10.0000001]]; }, `/places/${i}/polygon`, 'polygon has no area'],
+  ]),
   ['zero scale', (d) => { d.alignments[0].transform.scale = 0; }, '/alignments/0/transform/scale', 'must be > 0'],
 ];
 
@@ -87,6 +96,14 @@ test('numeric offsets and unknown names are not time zones', () => {
     assert.equal(result.valid, false, timezone);
     assert.equal(result.errors[0].path, '/building/timezone', timezone);
   }
+});
+
+test('concave rooms and corners in a straight run stay valid', () => {
+  const doc = tower();
+  // An L-shaped private office, and a server room with an extra corner midway along one wall.
+  place(doc, 'f2-office-3').polygon = [[20, 10], [25, 10], [25, 12], [22, 12], [22, 15], [20, 15]];
+  place(doc, 'f2-server-room').polygon = [[26, 10], [28, 10], [30, 10], [30, 15], [26, 15]];
+  assert.deepEqual(validate(doc), { valid: true, errors: [], warnings: [] });
 });
 
 test('same robot may have two maps on one floor', () => {

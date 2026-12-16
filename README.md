@@ -84,7 +84,7 @@ npm install
 npx building-map validate examples/example-tower.json
 ```
 
-The validator checks the schema, then the references between parts of the file: every place, portal and alignment points at a real floor, every rule points at real places, ids are unique, names and aliases are not reused (among floors, among portals, and among the places on one floor), `no_go` and `private` rules cover polygons, floors are listed lowest first, and rules with hours have a known building time zone. It warns when a portal lists a robot that has no alignment in the file. Errors and warnings name the JSON Pointer path of the problem. The exit code is 0 when every file is valid and 1 otherwise.
+The validator checks the schema, then the references between parts of the file: every place, portal and alignment points at a real floor, every rule points at real places, ids are unique, names and aliases are not reused (among floors, among portals, and among the places on one floor), `no_go` and `private` rules cover polygons, every polygon is a simple ring with an area (each corner once, no edge crossing or touching another, corners not all in one line), floors are listed lowest first, and rules with hours have a known building time zone. It warns when a portal lists a robot that has no alignment in the file. Errors and warnings name the JSON Pointer path of the problem. The exit code is 0 when every file is valid and 1 otherwise.
 
 From code:
 
