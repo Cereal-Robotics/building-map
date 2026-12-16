@@ -142,8 +142,9 @@ function crossCheck(doc) {
 
 function knownTimeZone(timeZone) {
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone });
-    return true;
+    // The runtime also takes offsets like "+07:00"; only names count.
+    const resolved = new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;
+    return !/^[+-]/.test(resolved);
   } catch {
     return false;
   }

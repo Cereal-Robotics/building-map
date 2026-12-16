@@ -20,9 +20,9 @@
         "id": { "$ref": "#/$defs/id", "description": "Stable id of the building." },
         "name": { "$ref": "#/$defs/name", "description": "Name staff use for the building." },
         "timezone": {
-          "description": "IANA time zone name the building runs on, for example \"UTC\" or an Area/Location name. Required when any rule has hours.",
+          "description": "IANA time zone name the building runs on, for example \"UTC\", \"CET\" or an Area/Location name. Numeric offsets such as \"+07:00\" are not names and are rejected. Required when any rule has hours.",
           "type": "string",
-          "pattern": "^(UTC|[A-Za-z_]+(/[A-Za-z0-9_+-]+)+)$"
+          "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$"
         }
       }
     },

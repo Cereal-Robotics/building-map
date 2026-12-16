@@ -71,6 +71,24 @@ for (const [name, change, path, message] of FAILS) {
   });
 }
 
+test('a known IANA name without a slash is a valid building time zone', () => {
+  for (const timezone of ['CET', 'Japan', 'EST5EDT', 'Etc/GMT+7', 'UTC']) {
+    const doc = tower();
+    doc.building.timezone = timezone;
+    assert.deepEqual(validate(doc), { valid: true, errors: [], warnings: [] }, timezone);
+  }
+});
+
+test('numeric offsets and unknown names are not time zones', () => {
+  for (const timezone of ['+07:00', '-0500', 'UTC+7', 'Mars', '', 'Europe/']) {
+    const doc = tower();
+    doc.building.timezone = timezone;
+    const result = validate(doc);
+    assert.equal(result.valid, false, timezone);
+    assert.equal(result.errors[0].path, '/building/timezone', timezone);
+  }
+});
+
 test('same robot may have two maps on one floor', () => {
   const doc = tower();
   doc.alignments.push({ ...structuredClone(doc.alignments[1]), map: 'night-map' });
