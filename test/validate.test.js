@@ -79,7 +79,10 @@ const FAILS = [
   ['portal alias of only a zero-width space', (d) => { portal(d, 'lift-a').aliases = ['\u200B']; }, '/portals/2/aliases/0', 'must not be blank'],
   ['building name of only a zero-width space', (d) => { d.building.name = '\u200B'; }, '/building/name', 'must not be blank'],
   ['polygon too large to check', (d) => { place(d, 'f2-lobby').polygon = [[0, 0], [1e200, 1e200], [2e200, 2e200]]; }, '/places/3/polygon', 'polygon coordinates are too large to check'],
-  ['zero scale', (d) => { d.alignments[0].transform.scale = 0; }, '/alignments/0/transform/scale', 'must be > 0'],
+  ['zero scale', (d) => { d.alignments[0].transform.scale = 0; }, '/alignments/0/transform/scale', 'must be > 0.000001'],
+  ['scale at the lower bound', (d) => { d.alignments[0].transform.scale = 1e-6; }, '/alignments/0/transform/scale', 'must be > 0.000001'],
+  ['scale far below the range', (d) => { d.alignments[0].transform.scale = 1e-310; }, '/alignments/0/transform/scale', 'must be > 0.000001'],
+  ['scale above the range', (d) => { d.alignments[0].transform.scale = 1.000001e6; }, '/alignments/0/transform/scale', 'must be <= 1000000'],
   ['place name of only NEXT LINE', (d) => { place(d, 'f2-lobby').name = '\u0085'; }, '/places/3/name', 'must not be blank'],
   ['alias of only NEXT LINE and a Mongolian vowel separator', (d) => { place(d, 'f2-lobby').aliases = ['\u0085\u180e']; }, '/places/3/aliases/0', 'must not be blank'],
   ['floor name of NEXT LINE and a space', (d) => { d.floors[0].name = '\u0085 '; }, '/floors/0/name', 'must not be blank'],
@@ -185,6 +188,14 @@ test('warns on a portal robot with no alignment', () => {
   const result = validate(doc);
   assert.equal(result.valid, true);
   assert.deepEqual(result.warnings, [{ path: '/portals/1/robots/0', message: 'robot "robot-9" has no alignment in this file' }]);
+});
+
+test('scales at the edges of the range are valid', () => {
+  for (const scale of [1.000001e-6, 1e6]) {
+    const doc = tower();
+    doc.alignments[0].transform.scale = scale;
+    assert.deepEqual(validate(doc), { valid: true, errors: [], warnings: [] }, String(scale));
+  }
 });
 
 test('NEXT LINE and the Mongolian vowel separator count as white space in names', () => {

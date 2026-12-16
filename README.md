@@ -57,7 +57,7 @@ The schema is [schema/building-map-0.1.schema.json](schema/building-map-0.1.sche
 | `places` | `id`, `floor`, `name`, `aliases`, `kind` (room, area, corridor, lobby, stop, charger, dock, other), and either a `point` or a `polygon`. A name or alias is used once among the places on a floor, as written (after Unicode NFC normalization and trimming). |
 | `portals` | `id`, `kind` (door, elevator, stairs), `name`, `floors`, `point`, and `robots`: `"all"`, a list of robot ids, or `[]` for none. |
 | `rules` | `id`, `kind`, `places`. `no_go`: robots must not enter. `private`: robots may enter, cameras and recording stay off. Both need places with a polygon. `closed`: robots must not enter during `hours`. |
-| `alignments` | `robot`, `floor`, optional `map`, and `transform`: `x`, `y`, `yaw_rad`, `scale`. |
+| `alignments` | `robot`, `floor`, optional `map`, and `transform`: `x`, `y`, `yaw_rad`, `scale`. `scale` is greater than 1e-6 and at most 1e6 building meters per robot map unit. |
 
 **Coordinates.** Meters, in one building frame shared by every floor: x to the right, y up, angles in radians counterclockwise from +x. Points are `[x, y]`; polygons are lists of points, at least 3, not closed by repeating the first point. A polygon must be a simple ring (its outline does not cross or touch itself) enclosing at least 1e-6 square meters (0.000001 m2).
 

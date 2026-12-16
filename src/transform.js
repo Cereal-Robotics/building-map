@@ -10,7 +10,9 @@ export function toBuilding([px, py], { x, y, yaw_rad, scale }) {
 export function toRobot([bx, by], { x, y, yaw_rad, scale }) {
   const dx = bx - x;
   const dy = by - y;
-  const c = Math.cos(yaw_rad) / scale;
-  const s = Math.sin(yaw_rad) / scale;
-  return [c * dx + s * dy, -s * dx + c * dy];
+  const c = Math.cos(yaw_rad);
+  const s = Math.sin(yaw_rad);
+  // Undo the rotation first, then the scale: dividing the rotated offset
+  // keeps a tiny scale from turning into an infinite factor (0 * Infinity is NaN).
+  return [(c * dx + s * dy) / scale, (-s * dx + c * dy) / scale];
 }

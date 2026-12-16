@@ -222,7 +222,7 @@
             "x": { "type": "number", "description": "Shift along building x, in meters." },
             "y": { "type": "number", "description": "Shift along building y, in meters." },
             "yaw_rad": { "type": "number", "minimum": -6.283185307179586, "maximum": 6.283185307179586, "description": "Rotation in radians, counterclockwise." },
-            "scale": { "type": "number", "exclusiveMinimum": 0, "description": "Building meters per robot map unit. 1 when the robot's map is in meters." }
+            "scale": { "type": "number", "exclusiveMinimum": 0.000001, "maximum": 1000000, "description": "Building meters per robot map unit. 1 when the robot's map is in meters. Greater than 1e-6 and at most 1e6." }
           }
         }
       }
